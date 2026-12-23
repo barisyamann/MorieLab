@@ -1,0 +1,12 @@
+{
+  "n": 11851,
+  "lo_cyc_per_px": 0.02,
+  "share_of_input_error_low_pct": 79.41,
+  "tone_reduction_pct": 96.46,
+  "moire_reduction_pct": 65.91,
+  "moire_reduction_luma_pct": 69.71,
+  "moire_reduction_chroma_pct": 54.93,
+  "tone_reduction_median_pct": 96.4,
+  "moire_reduction_median_pct": 65.83,
+  "step": 100000
+}

@@ -1,0 +1,26 @@
+{
+  "mode": "moire_only",
+  "subset": "test_png_sub10",
+  "n": 1186,
+  "missing": 0,
+  "PSNR_in": 19.653044142716283,
+  "PSNR": 19.631286785733376,
+  "dPSNR": -0.021757356982904198,
+  "dPSNR_median": 0.0024034395913936635,
+  "regress_frac": 0.21922428330522767,
+  "worst": -1.0489678390934039,
+  "n_in25": 75,
+  "dPSNR_in25": -0.14516928280829902,
+  "regress_in25": 0.5866666666666667,
+  "SSIM": 0.741890466459485,
+  "band": {
+    "lo_cyc_per_px": 0.02,
+    "share_of_input_error_low_pct": 80.21,
+    "tone_reduction_pct": 0.19,
+    "moire_reduction_pct": -1.59,
+    "moire_reduction_luma_pct": -1.61,
+    "moire_reduction_chroma_pct": -1.55,
+    "tone_reduction_median_pct": 0.17,
+    "moire_reduction_median_pct": -1.73
+  }
+}

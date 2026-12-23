@@ -1,0 +1,169 @@
+{
+ "_note": "Yalnızca ölçülmüş değerler. Kaynaklar: results/hybrid_e4 (test_summary, band_test, fourier_ablation), results/classical (MSF_CRMD, test setinin her 10. görüntüsü), results/edge, results/efficiency.json; CNN E1, E2a, E3 ve ESDNet değerleri geliştirme deposundaki koşulardan (ESDNet: yayınlanmış ağırlıklar, bizim metrik kodumuzla).",
+ "input_psnr": 19.648,
+ "test_psnr": {
+  "Input (no processing)": {
+   "psnr": 19.65,
+   "kind": "input"
+  },
+  "Classical MSF_CRMD Full DC*": {
+   "psnr": 20.94,
+   "kind": "classical"
+  },
+  "CNN M3 E1 (2.8M)": {
+   "psnr": 27.7,
+   "kind": "cnn"
+  },
+  "Hybrid E3 (2.8M)": {
+   "psnr": 27.67,
+   "kind": "hybrid"
+  },
+  "Hybrid E4, final (7.6M)": {
+   "psnr": 29.47,
+   "kind": "hybrid"
+  },
+  "ESDNet (5.9M) [published weights]": {
+   "psnr": 29.81,
+   "kind": "literature"
+  },
+  "ESDNet-L (10.6M) [published weights]": {
+   "psnr": 30.11,
+   "kind": "literature"
+  }
+ },
+ "band": {
+  "Classical\nFull DC*": {
+   "tone": 37.0,
+   "moire": 0.6
+  },
+  "CNN E1": {
+   "tone": 92.6,
+   "moire": 57.9
+  },
+  "Hybrid E3": {
+   "tone": 92.5,
+   "moire": 57.9
+  },
+  "Hybrid E4": {
+   "tone": 96.5,
+   "moire": 65.9
+  },
+  "ESDNet": {
+   "tone": 97.4,
+   "moire": 67.1
+  },
+  "ESDNet-L": {
+   "tone": 97.7,
+   "moire": 68.8
+  }
+ },
+ "tone_study": {
+  "oracle: 3×3 colour + bias": {
+   "dpsnr": 6.16,
+   "oracle": true
+  },
+  "oracle: low band replaced": {
+   "dpsnr": 6.48,
+   "oracle": true
+  },
+  "oracle: colour + 8×8 gain grid": {
+   "dpsnr": 7.66,
+   "oracle": true
+  },
+  "blind: one fixed correction": {
+   "dpsnr": 1.3,
+   "oracle": false
+  },
+  "blind: kNN tone transfer": {
+   "dpsnr": 2.65,
+   "oracle": false
+  },
+  "blind: ridge (parameters)": {
+   "dpsnr": 2.93,
+   "oracle": false
+  },
+  "blind: ridge (pixel loss)": {
+   "dpsnr": 3.66,
+   "oracle": false
+  }
+ },
+ "sample_images": {
+  "typical": "image_test_part002_00004487",
+  "difficult": "image_test_part005_00008000",
+  "nearly clean": "image_test_part001_00003333",
+  "visible moiré": "image_test_part003_00005652",
+  "QC-flagged (misaligned)": "image_test_part002_00004674"
+ },
+ "spectrum_image": "image_test_part003_00005652",
+ "edge": {
+  "Input": {
+   "kind": "input",
+   "edge_f1": 0.7618,
+   "gmsd": 0.0895,
+   "ger": 0.5069
+  },
+  "Classical MoireOnly": {
+   "kind": "classical",
+   "edge_f1": 0.7332,
+   "gmsd": 0.0929,
+   "ger": 0.4537
+  },
+  "Classical Full DC": {
+   "kind": "classical",
+   "edge_f1": 0.7373,
+   "gmsd": 0.0921,
+   "ger": 0.4635
+  },
+  "Classical Full Tone": {
+   "kind": "classical",
+   "edge_f1": 0.7529,
+   "gmsd": 0.0955,
+   "ger": 0.4923
+  },
+  "CNN E1": {
+   "kind": "cnn",
+   "edge_f1": 0.9418,
+   "gmsd": 0.0481,
+   "ger": 0.8757
+  },
+  "Hybrid E4": {
+   "kind": "hybrid",
+   "edge_f1": 0.9498,
+   "gmsd": 0.0419,
+   "ger": 0.8866
+  }
+ },
+ "e4": {
+  "test_plain": {
+   "psnr": 29.2485,
+   "dpsnr": 9.6003,
+   "ssim": 0.8804,
+   "regress": 0.004,
+   "in25_dpsnr": 4.9175,
+   "in25_regress": 0.0351
+  },
+  "test_tta": {
+   "psnr": 29.468,
+   "dpsnr": 9.8198,
+   "ssim": 0.8834,
+   "regress": 0.0033,
+   "in25_dpsnr": 5.0918,
+   "in25_regress": 0.027
+  },
+  "fourier_ablation": {
+   "with_filter_dpsnr": 9.600279,
+   "bypass_dpsnr": 9.600267,
+   "filter_gain_db": 1.26e-05,
+   "mask_mean": 0.835,
+   "mask_min": 0.419,
+   "energy_removed": 8.09e-05
+  },
+  "band": {
+   "tone": 96.46,
+   "moire": 65.91,
+   "moire_luma": 69.71,
+   "moire_chroma": 54.93
+  },
+  "training": "warm start from E2b best_ema (20k) + 100k steps, A100, 0.251 s/it; torch 2.14.1+cu130"
+ }
+}

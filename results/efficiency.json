@@ -1,0 +1,32 @@
+{
+ "version": "2026-12-21a",
+ "device": "CPU arm, 4 threads, torch 2.15.0",
+ "image": "1x3x256x256",
+ "models": {
+  "E1 (CNN)": {
+   "params": 2788533,
+   "fourier_params": 0,
+   "ms_per_image": 558.9,
+   "ms_per_image_tta4": 2235.8
+  },
+  "E3 (hybrid)": {
+   "params": 2794056,
+   "fourier_params": 5523,
+   "ms_per_image": 610.7,
+   "ms_per_image_tta4": 2442.8
+  },
+  "E2b (hybrid, deep)": {
+   "params": 7619592,
+   "fourier_params": 5523,
+   "ms_per_image": 822.9,
+   "ms_per_image_tta4": 3291.7
+  }
+ },
+ "fft": {
+  "custom_fft2d_ms": 21.8,
+  "custom_fft2d_ifft2d_ms": 34.71,
+  "torch_fft2_ms": 1.08,
+  "max_abs_err_vs_torch": 1.52587890625e-05,
+  "roundtrip_max_abs_err": 4.76837158203125e-07
+ }
+}

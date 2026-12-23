@@ -1,0 +1,3 @@
+function clear_fourier_cache()
+clear custom_fft_plan custom_frequency_grid load_sweep_images memoized_sweep_background
+end

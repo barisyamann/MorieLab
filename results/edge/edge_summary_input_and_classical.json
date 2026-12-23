@@ -1,0 +1,32 @@
+{
+ "n": 1186,
+ "version": "2026-12-21a",
+ "Input": {
+  "gmsd": 0.0895,
+  "ger": 0.5069,
+  "abs_log2_ger": 1.0995,
+  "edge_f1": 0.7618,
+  "ger_median": 0.4772
+ },
+ "Classical_MoireOnly": {
+  "gmsd": 0.0929,
+  "ger": 0.4537,
+  "abs_log2_ger": 1.2573,
+  "edge_f1": 0.7332,
+  "ger_median": 0.4306
+ },
+ "Classical_FullDC": {
+  "gmsd": 0.0921,
+  "ger": 0.4635,
+  "abs_log2_ger": 1.2272,
+  "edge_f1": 0.7373,
+  "ger_median": 0.4385
+ },
+ "Classical_FullTone": {
+  "gmsd": 0.0955,
+  "ger": 0.4923,
+  "abs_log2_ger": 1.1564,
+  "edge_f1": 0.7529,
+  "ger_median": 0.4579
+ }
+}
