@@ -211,17 +211,17 @@ def main():
     exceptions = ", ".join(f"{row.Role} {row.ID}: {row.Reason}" for row in invalid.itertuples())
     source_count = int((inventory.Role.eq("source") & inventory.Exists).sum())
     target_count = int((inventory.Role.eq("target") & inventory.Exists).sum())
-    (OUT / "dataset_integrity_report.md").write_text(f"""# FHDMi gerçek pilot veri denetimi
+    (OUT / "dataset_integrity_report.md").write_text(f"""# FHDMi real pilot data audit
 
-Özyinelemeli taramada {source_count} source ve {target_count} target PNG bulundu. PNG imzası, IHDR, bütünlük ve tam decode ayrı kontrollere tabi tutuldu. Sayısal ID ile {len(common)} aday çift bulundu, {len(full)} çift 8-bit RGB ve eş boyut koşullarını sağladı. Ölçülen boyutlar {dimensions}. Dosya ve decode edilmiş piksel SHA-256 değerleri ile duplicate işaretleri envanter CSV'sinde.
+A recursive scan found {source_count} source and {target_count} target PNGs. PNG signature, IHDR, integrity and full decode were checked separately. {len(common)} candidate pairs were found by numeric ID, and {len(full)} pairs met the 8-bit RGB and equal-size conditions. Measured sizes: {dimensions}. File and decoded-pixel SHA-256 values and duplicate flags are in the inventory CSV.
 
-Hatalı veya eksik kayıtlar ({len(invalid)}) {exceptions if exceptions else 'yok'}.
+Faulty or missing records ({len(invalid)}): {exceptions if exceptions else 'none'}.
 
-Düşük çözünürlükte yumuşatılmış luminance phase correlation ve bant geçiren kenar korelasyonu, native piksel cinsinden olası kaymayı taradı. {flagged} şüpheli kayma ve {uncertain} belirsiz çift. Bu tanı geometrik hizalama garantisi vermez. Çiftlere warp veya resize uygulanmadı. Şüpheli kayıtlar işaretlendi ve ana kıyastan çıkarılmadı. Örnek luminance overlay'leri `overlays/` altında.
+A smoothed low-resolution luminance phase correlation and a band-pass edge correlation scanned for possible shifts in native pixels. {flagged} suspected shifts and {uncertain} uncertain pairs. This diagnosis does not guarantee geometric alignment. No warp or resize was applied to the pairs. Suspect records were flagged and not removed from the main comparison. Example luminance overlays are under `overlays/`.
 
-{scene_count} kaynak grubu birebir temiz piksel SHA-256 üzerinden tanımlandı. Farklı referans dosyalarında benzer sahneler bulunabilir ve bu yöntem yakın kopyaları birleştirmez. Her uyumlu çiftten orijinal koordinatlarda, eşleşen sekiz adet 256×256 patch alındı. Toplam {len(patches)} patch çifti. Seçimde koordinat dışında görüntü içeriği veya metrik kullanılmadı.
+{scene_count} source groups were defined by exact clean-pixel SHA-256. Similar scenes can appear in different reference files, and this method does not merge near-duplicates. From each consistent pair, eight matching 256×256 patches were taken at the original coordinates. Total {len(patches)} patch pairs. No image content or metric other than the coordinates was used for the selection.
 
-Kaynak, yereldeki ilk arşiv parçalarından gelen FHDMi train alt kümesi. Tam çözünürlük dizini özgün dosyalara sembolik bağlantı içerir. Patch dosyaları bağımsız PNG dosyalarıdır.
+The source is the FHDMi train subset from the first locally available archive parts. The full-resolution directory contains symbolic links to the original files. Patch files are standalone PNG files.
 """)
     print(summary, flush=True)
 

@@ -58,9 +58,8 @@ def psnr(a, b):
 
 
 LABELS = {
-    "tr": {"input": "Girdi", "classical": "Klasik (Full DC)", "target": "Hedef", "ref": "referans"},
     "en": {"input": "Input", "classical": "Classical (Full DC)", "target": "Target", "ref": "reference",
-           "en kötü": "worst", "orta": "median", "en iyi": "best", "temiz girdi": "nearly clean"},
+           "worst": "worst", "median": "median", "best": "best", "nearly clean": "nearly clean"},
 }
 
 
@@ -69,13 +68,13 @@ def pick(csv_path, names, per_group):
     rows.sort(key=lambda r: float(r["dpsnr"]))
     n = len(rows)
     m = n // 2
-    groups = [("en kötü", rows[:per_group]),
-              ("orta", rows[m - per_group // 2: m - per_group // 2 + per_group]),
-              ("en iyi", rows[-per_group:][::-1])]
+    groups = [("worst", rows[:per_group]),
+              ("median", rows[m - per_group // 2: m - per_group // 2 + per_group]),
+              ("best", rows[-per_group:][::-1])]
     clean = [r for r in rows if float(r["psnr_in"]) >= 25]
     if clean:
         c = len(clean) // 2
-        groups.append(("temiz girdi", clean[c - per_group // 2: c - per_group // 2 + per_group]))
+        groups.append(("nearly clean", clean[c - per_group // 2: c - per_group // 2 + per_group]))
     return [(g, r["name"]) for g, rs in groups for r in rs]
 
 
@@ -98,7 +97,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--per-group", type=int, default=2)
     ap.add_argument("--zoom", type=int, default=80, help="side of the central crop shown zoomed")
-    ap.add_argument("--lang", choices=["tr", "en"], default="tr", help="figure labels")
+    ap.add_argument("--lang", choices=["en"], default="en", help="figure labels")
     a = ap.parse_args()
 
     import matplotlib
@@ -140,7 +139,7 @@ def main():
         imgs.append(t)
         ps = [psnr(im, t) for im in imgs[:-1]]
         log.append({"group": group, "name": name, **{c: round(p, 2) for c, p in zip(cols, ps)}})
-        if group == "orta" and spec_example is None:
+        if group == "median" and spec_example is None:
             spec_example = (name, imgs[0], imgs[-2], imgs[-1])
         z = a.zoom
         y0 = x0 = (256 - z) // 2

@@ -58,9 +58,9 @@ def gamma_sweep(paths, device, output):
     summary.to_csv(output / "correction_scaling_summary.csv", index=False)
     selected = summary.sort_values(["psnr", "degradation_rate", "ssim"], ascending=[False, True, False]).iloc[0]
     write_report(output / "correction_scaling_report.md", "Global correction scaling", [
-        "0, 0,25, 0,5, 0,75 ve 1 ölçekleri aynı frozen checkpoint ve 240 validation çiftiyle ölçüldü. Gamma 0, M2'nin ham çıktısıyla, gamma 1 mevcut M3 V2 ham çıktısıyla tüm örneklerde birebir eşleşti.",
-        f"Ortalama PSNR'ye göre gamma {selected.gamma:g}, {selected.psnr:.5f} dB ve %{100*selected.degradation_rate:.2f} M2 bozulması verdi. Ölçek globaldir ve tek görüntünün referansına göre değişmez.",
-        "Bu seçim validation ölçümleriyle yapıldı. Test split'e çıkarım yapılmadı.",
+        "The scales 0, 0.25, 0.5, 0.75 and 1 were measured with the same frozen checkpoint and 240 validation pairs. Gamma 0 matched M2's raw output and gamma 1 the existing M3 V2 raw output exactly on all samples.",
+        f"By mean PSNR, gamma {selected.gamma:g} gave {selected.psnr:.5f} dB and {100*selected.degradation_rate:.2f}% degradation vs M2. The scale is global and does not change with the reference of a single image.",
+        "This choice was made with validation measurements. No inference was made on the test split.",
     ])
     return summary, selected
 
@@ -125,10 +125,10 @@ def seed_study(device, output, extensions):
         axis.set_ylabel(label)
         axis.legend(title="Epoch budget")
     save_plot(figure, output / "seed_performance_comparison.png")
-    write_report(output / "reproducibility_report.md", "Seed ve tekrarlanabilirlik", [
-        "Seed 42 eski E4 5 ve 20 epoch ölçümlerinden alındı. İki eski koşu ilk 5 epoch'ta aynı kalite metriklerini verdi ve LR değişmedi. 123 ve 2026 pilotları seed dışında uzun E4 ayarlarını korudu. İki aşama arasında model, Adam, scheduler ve RNG durumları epoch snapshot'ından yüklendi.",
-        "Uzatma ölçütü 5 epoch seed 42 PSNR'sinin en fazla 0,10 dB altında ve bozulmanın en fazla 5 yüzde puan üstünde olmaktı. Özetler aynı bütçedeki seed'leri ayrı gruplar. Standart sapma örneklem standart sapmasıdır.",
-        *[f"{budget} epoch grubunda {int(value.seeds)} seed, ortalama PSNR {value.psnr_mean:.5f} dB, standart sapma {value.psnr_std:.5f} dB, aralık [{value.psnr_min:.5f}, {value.psnr_max:.5f}] dB." for budget, value in statistics.iterrows()],
-        "Kalite ve temiz görüntü metrikleri validation kaynaklarına aittir. Bunlar yeni sahneler için bağımsız bir genelleme ölçümü sağlamaz.",
+    write_report(output / "reproducibility_report.md", "Seeds and reproducibility", [
+        "Seed 42 was taken from the old E4 5- and 20-epoch measurements. The two old runs gave the same quality metrics in the first 5 epochs and the LR did not change. The 123 and 2026 pilots kept the long E4 settings apart from the seed. Between the two stages, the model, Adam, scheduler and RNG states were loaded from the epoch snapshot.",
+        "The extension criterion was being at most 0.10 dB below the 5-epoch seed 42 PSNR and at most 5 percentage points above its degradation. The summaries group seeds with the same budget separately. The standard deviation is the sample standard deviation.",
+        *[f"{budget}-epoch group: {int(value.seeds)} seeds, mean PSNR {value.psnr_mean:.5f} dB, standard deviation {value.psnr_std:.5f} dB, range [{value.psnr_min:.5f}, {value.psnr_max:.5f}] dB." for budget, value in statistics.iterrows()],
+        "The quality and clean-image metrics belong to the validation sources. They do not provide an independent generalisation measurement for new scenes.",
     ])
     return frame

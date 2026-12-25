@@ -189,22 +189,22 @@ end
 
 function write_report(folder,f,V,S)
 fid = fopen(fullfile(folder,'final_classical_report.md'),'w');
-fprintf(fid,'# MoireLab V6 klasik restorasyon\n\n');
-fprintf(fid,'Deney profili **%s**. Konfigürasyonlar validation ölçümünden sonra donduruldu.\n\n',f.profile);
-fprintf(fid,'İstatistiksel seçim eşiği %d, spektral düzeltme seçimi eşiği %d, yerel dahil edilme eşiği %d.\n\n', ...
+fprintf(fid,'# MoireLab V6 classical restoration\n\n');
+fprintf(fid,'Experiment profile **%s**. Configurations were frozen after the validation measurement.\n\n',f.profile);
+fprintf(fid,'Statistical selection threshold %d, spectral correction selection threshold %d, local inclusion threshold %d.\n\n', ...
     f.selection.StatisticalQualified,f.selection.ReconstructionQualified,f.selection.LocalQualified);
 if ~f.selection.LocalQualified
-    fprintf(fid,'Yerel kol validation ablation çalışmasında deneysel olarak ölçüldü. Ana final V6 konfigürasyonu global spektral restorasyonu kullanır.\n\n');
+    fprintf(fid,'The local branch was measured experimentally in the validation ablation. The main final V6 configuration uses global spectral restoration.\n\n');
 end
 report_table(fid,'Validation',V);
-if strcmp(f.profile,'full'), report_table(fid,'Bağımsız final test',S); end
-fprintf(fid,'\nFrekans eşleştirme single, multi, color ve off-bin modellerinde, iki FFT bini toleransla yapıldı.\n');
+if strcmp(f.profile,'full'), report_table(fid,'Independent final test',S); end
+fprintf(fid,'\nFrequency matching was done for the single, multi, color and off-bin models with a two-FFT-bin tolerance.\n');
 fclose(fid);
 end
 
 function report_table(fid,label,S)
 fprintf(fid,'## %s\n\n',label);
-fprintf(fid,'| Yöntem | N | Ortalama ΔPSNR (dB) | Medyan ΔPSNR | ΔSSIM | Bozulma (%%) | Precision | Recall | F1 | Medyan süre (ms) |\n');
+fprintf(fid,'| Method | N | Mean ΔPSNR (dB) | Median ΔPSNR | ΔSSIM | Degradation (%%) | Precision | Recall | F1 | Median time (ms) |\n');
 fprintf(fid,'|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n');
 for k = 1:height(S)
     fprintf(fid,'| %s | %d | %.3f | %.3f | %.4f | %.2f | %.4f | %.4f | %.4f | %.2f |\n',S.Algorithm(k),S.N(k), ...

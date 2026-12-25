@@ -4,6 +4,11 @@
 
 CENG471 Introduction to Image Processing, term project, 2026–2027 Fall Semester.
 
+## Submission files
+
+- Report ([PDF](22118080082_Barış_Yaman_report.pdf))
+- Presentation ([PowerPoint](22118080082_Barış_Yaman_presentation.pptx) · [PDF](22118080082_Barış_Yaman_presentation.pdf))
+
 ## Aim of the project
 
 When you photograph a screen, interference between the screen's pixel grid and the camera's sensor grid produces coloured wavy patterns (moiré). This project compares three restoration methods on TIP2018 with the same metric code. The CNN and hybrid are measured on all 11,851 test images and the classical method on every tenth image (1,186). Our custom Fourier transforms are used in the classical and hybrid restoration paths. The CNN is a spatial-domain baseline.
@@ -55,6 +60,9 @@ MATLAB R2023b or later is enough; no extra toolboxes are needed. Development use
 
 ```text
 MoireLab/
+├── README.md        # Project overview and run instructions
+├── 22118080082_Barış_Yaman_report.pdf
+├── 22118080082_Barış_Yaman_presentation.{pdf,pptx}
 ├── main.py          # Terminal demo: the three methods on the same image
 ├── app.py           # Live demo interface (in the browser)
 ├── main.m, setup.m  # MATLAB entry point (classical method)
@@ -71,8 +79,7 @@ MoireLab/
 ├── data/            # Sample data
 ├── results/         # Reported experiment results
 ├── tests/           # Automated tests (Python and MATLAB)
-├── reproduction/    # Original development code, earlier experimental inputs and records
-└── submission/      # English/Turkish reports and English slides (PDF, Word, PowerPoint)
+└── reproduction/    # Original development code, earlier experimental inputs and records
 ```
 
 You can start following the code from `main.py`. All three methods are called from there: the classical method via `src/inference.py: run_classical`, the CNN via `src/cnn/model.py: MoireCNN`, the hybrid via `src/hybrid/model.py: HybridFourierCNN`.

@@ -1,91 +1,91 @@
-# MSF_CRMD klasik hattın kapanışı · ton eğrisi aşaması, luma notch denemesi ve hata bütçesi
+# Closing the MSF_CRMD classical pipeline · tone-curve stage, luma notch attempt and error budget
 
-16 Aralık 2026. Bu çalışma klasik hattın son adımıdır. Mevcut MSF_CRMD kodu, katsayıları ve sonuçları değiştirilmedi. Yeni aşama `msf_crmd_restore` içinde açıkça seçilen bir seçenek olarak eklendi. Bütün seçimler yalnızca `data/real_full/train` (249 kare) üzerinde yapıldı. Validation (61 kare, 54 sahne) en sonda bir kez ölçüldü.
+16 December 2026. This work is the last step of the classical pipeline. The existing MSF_CRMD code, coefficients and results were not changed. The new stage was added to `msf_crmd_restore` as an explicitly selected option. All choices were made on `data/real_full/train` only (249 frames). Validation (61 frames, 54 scenes) was measured once, at the end.
 
-## 1. Neden bu adım: FHDMi'de hata nereden geliyor
+## 1. Why this step: where the error comes from on FHDMi
 
-Temiz referansı kullanan oracle ayrıştırması (61 validation karesi, [betikler](diagnostics/)):
+Oracle decomposition using the clean reference (61 validation frames, [scripts](diagnostics/)):
 
-| Referansla uydurulan düzeltme, moiré'ye dokunmadan | ΔPSNR |
+| Correction fitted against the reference, without touching the moiré | ΔPSNR |
 |---|---:|
-| Ham girdi | 17,78 dB |
-| Kanal başına ofset | +3,5 dB |
-| 3×3 renk matrisi + ofset | +5,0 dB |
-| Kübik ton eğrisi | +6,0 dB |
-| Ton eğrisi + yumuşak vinyet | +7,9 dB |
-| Aynı ton modeli, train'de sabit uydurulup validation'a uygulanınca | +0,8 – +1,0 dB |
+| Raw input | 17.78 dB |
+| Per-channel offset | +3.5 dB |
+| 3×3 colour matrix + offset | +5.0 dB |
+| Cubic tone curve | +6.0 dB |
+| Tone curve + smooth vignette | +7.9 dB |
+| Same tone model, fitted once on train and applied to validation | +0.8 – +1.0 dB |
 
-- Global renk düzeltmesinden sonra kalan hata enerjisinin yaklaşık %88'i luma, %12'si kromadır. Bütün kroma moiré'sini kusursuz silmek PSNR'ye yalnız ~+0,4 dB ekler. MoireOnly'nin +0,04 dB'si bu tavanın içindedir.
-- Ton, beyaz dengesi ve pozlama farkı çekimden çekime değişir. Bu yüzden +5–6 dB hedefinin büyük kısmı FHDMi'de kör ton tahmini problemidir, desen filtresi problemi değildir.
+- After global colour correction, about 88% of the remaining error energy is luma and 12% chroma. Removing all chroma moiré perfectly would add only ~+0.4 dB of PSNR. MoireOnly's +0.04 dB sits inside this ceiling.
+- Tone, white balance and exposure differences change from capture to capture. So on FHDMi most of the +5–6 dB target is a blind tone-estimation problem, not a pattern-filtering problem.
 
-## 2. Ton eğrisi aşaması (`photometric_model = 'tone'`)
+## 2. Tone-curve stage (`photometric_model = 'tone'`)
 
-Her kanal için `out_c = Σ_k hat_k(x_c)·θ_ck + Σ_{c'≠c} β·x_c' + Σ_j s_j(u,v)·(a_j + g_j·x_c) + d0 + d1·x_c + d2·x_c²` kullanılır. Model şu parçalardan oluşur:
+For each channel, `out_c = Σ_k hat_k(x_c)·θ_ck + Σ_{c'≠c} β·x_c' + Σ_j s_j(u,v)·(a_j + g_j·x_c) + d0 + d1·x_c + d2·x_c²` is used. The model consists of:
 
-- 13 düğümlü parçalı doğrusal eğri,
-- kanallar arası terim,
-- 5 tabanlı toplamsal ve çarpımsal vinyet alanı.
+- a 13-knot piecewise-linear curve,
+- a cross-channel term,
+- a 5-basis additive and multiplicative vignette field.
 
-Bütün katsayılar, girdinin 8×8 blok ortalamalarından çıkarılan 45 global özelliğin (yüzdelikler, ortalama/std, kroma, karanlık/parlak oranları, 3×3 bölgesel luma) doğrusal ve karesel fonksiyonudur. Model ağırlıklarına göre doğrusal olduğundan piksel MSE'si ridge ile kapalı formda çözülür. Referans görüntü ve FFT kullanılmaz.
+All coefficients are linear and quadratic functions of 45 global features taken from 8×8 block means of the input (percentiles, mean/std, chroma, dark/bright ratios, 3×3 regional luma). Since the model is linear in its weights, the pixel MSE is solved in closed form with ridge regression. The reference image and the FFT are not used.
 
-Seçim, train üzerinde 5 katlı CV ile yapıldı (seed 20261216). Skor: ortalama ΔPSNR − 2 × gerileme oranı (< −0,1 dB). Seçilen model: `full`, karesel özellikler, λ = 3. Aynı özellik ve CV ile kontrol varyantları:
+Selection used 5-fold CV on train (seed 20261216). Score: mean ΔPSNR − 2 × regression rate (< −0.1 dB). Selected model: `full`, quadratic features, λ = 3. Control variants with the same features and CV:
 
-| Görüntüye göre değişen kısım | CV ΔPSNR | CV gerileme |
+| Part that varies per image | CV ΔPSNR | CV regressions |
 |---|---:|---:|
-| Yalnız DC (v2 DC dalının mantığı) | +1,77 dB | %18 |
-| DC + vinyet | +1,78 dB | %19 |
-| Yapılandırılmış eğri | +1,86 dB | %19 |
-| **Tam eğri + vinyet (seçilen)** | **+1,94 dB** | **%17** |
+| DC only (logic of the v2 DC branch) | +1.77 dB | 18% |
+| DC + vignette | +1.78 dB | 19% |
+| Structured curve | +1.86 dB | 19% |
+| **Full curve + vignette (selected)** | **+1.94 dB** | **17%** |
 
-Eğri biçimi DC'ye göre yalnız ~+0,17 dB ekledi. Asıl sınır, pozlamanın girdiden kör tahmin edilebilirliğidir. [CV tablosu](cv_selection.csv)
+The curve shape added only ~+0.17 dB over DC. The real limit is how well the exposure can be estimated blindly from the input. [CV table](cv_selection.csv)
 
-## 3. Validation sonucu (tek ölçüm)
+## 3. Validation result (single measurement)
 
-| Yöntem | PSNR | ΔPSNR | Gerileme | ΔSSIM-Y | Ton-normalize ΔPSNR | Kroma hata bandı azalması |
+| Method | PSNR | ΔPSNR | Regressions | ΔSSIM-Y | Tone-normalised ΔPSNR | Chroma error-band reduction |
 |---|---:|---:|---:|---:|---:|---:|
-| MSF MoireOnly (mevcut) | 17,82 | +0,041 | %1,6 | +0,0078 | +0,122 | %38,2 |
-| Yalnız ton aşaması | 20,01 | +2,231 | %11,5 | +0,0221 | +0,416 | −%6,6 |
-| **MSF + ton (Full_Tone)** | **20,07** | **+2,288** | **%11,5** | **+0,0291** | **+0,524** | **%28,8** |
-| MSF Full (mevcut, DC) | 20,12 | +2,339 | %14,8 | +0,0257* | – | – |
+| MSF MoireOnly (existing) | 17.82 | +0.041 | 1.6% | +0.0078 | +0.122 | 38.2% |
+| Tone stage only | 20.01 | +2.231 | 11.5% | +0.0221 | +0.416 | −6.6% |
+| **MSF + tone (Full_Tone)** | **20.07** | **+2.288** | **11.5%** | **+0.0291** | **+0.524** | **28.8%** |
+| MSF Full (existing, DC) | 20.12 | +2.339 | 14.8% | +0.0257* | – | – |
 
-\*Mevcut Full'un SSIM'i MATLAB `ssim` ile ölçüldü. Diğer satırlar `skimage` Gauss SSIM ile ölçüldü, birebir karşılaştırılamaz. MoireOnly satırının PSNR'si arşivdeki MATLAB sonucuyla en çok 4×10⁻⁷ dB farkla eşleşti. Ton-normalize PSNR yalnız tanı amaçlıdır: çıktıdan referansa en iyi 3×3 renk dönüşümü oracle ile uydurulur.
+\*The SSIM of the existing Full was measured with MATLAB `ssim`. The other rows use `skimage` Gaussian SSIM and cannot be compared one to one. The PSNR of the MoireOnly row matched the archived MATLAB result to within 4×10⁻⁷ dB. Tone-normalised PSNR is for diagnosis only: the best 3×3 colour transform from output to reference is fitted with an oracle.
 
-- **Eşli karşılaştırma (Full_Tone − Full):** −0,051 dB, sahne bootstrap %95 aralığı **[−0,297, +0,303]**. 31/61 karede yeni aşama daha iyi. Fark istatistiksel olarak ayırt edilemiyor.
-- **Gerileme oranı:** %14,8'den %11,5'e indi.
-- **Temiz girdi kontrolü:** ortalama 22,94 dB'den 24,82 dB'ye çıktı.
-- **En kötü kare:** −1,85 dB'den −4,82 dB'ye kötüleşti. Daha esnek eğri, kör tahmin yanıldığında daha sert hata yapıyor.
+- **Paired comparison (Full_Tone − Full):** −0.051 dB, scene-bootstrap 95% interval **[−0.297, +0.303]**. The new stage is better on 31/61 frames. The difference is not statistically distinguishable.
+- **Regression rate:** dropped from 14.8% to 11.5%.
+- **Clean-input control:** the mean rose from 22.94 dB to 24.82 dB.
+- **Worst frame:** got worse, from −1.85 dB to −4.82 dB. The more flexible curve makes harsher errors when the blind estimate is wrong.
 
-**Karar:** Varsayılan Full davranışı (`'dc'`) değiştirilmedi. `'tone'`, gerileme oranı ve temiz kontrol önemli olduğunda açıkça seçilebilen bir seçenek olarak eklendi. Validation'a bakılarak hiçbir ayar değiştirilmedi.
+**Decision:** The default Full behaviour (`'dc'`) was not changed. `'tone'` was added as an option that can be chosen explicitly when the regression rate and the clean control matter. No setting was changed after looking at validation.
 
-## 4. Kroma güdümlü luma notch: olumsuz sonuç, eklenmedi
+## 4. Chroma-guided luma notch: negative result, not added
 
-Her 512×512 Hann karosunda kroma spektrum tepeleri bulundu. Luma spektrumu yalnız bu bin'lerde ve luma'da da fazla enerji olduğunda, yerel arka plan seviyesine indirildi. 14 train karesinde (Aşama 1 çıktısı üzerinde) 3 ayarın hepsinde ton-normalize PSNR geriledi: −0,12 ile −0,16 dB, tek karede −0,77 dB'ye kadar. Bu sırada luma bant gücü %9–16 azaldı, dokunulan bin oranı yalnız %0,17–0,98 idi. Temiz girdilerde en düşük PSNR 27,4 dB. Sonuç: FHDMi'de kroma tepeleriyle çakışan luma enerjisinin büyük kısmı referansta da var, yani gerçek içerik (metin, arayüz deseni, doku). Yöntem eklenmedi. [Kayıt](../luma_notch/train_dev_results.log) · [Prototip](../../../python/classical/luma_notch.py)
+Chroma spectral peaks were found in every 512×512 Hann tile. The luma spectrum was reduced to the local background level only at these bins and only when luma also had excess energy there. On 14 train frames (on the Stage 1 output), tone-normalised PSNR regressed for all 3 settings: −0.12 to −0.16 dB, and down to −0.77 dB on a single frame. Meanwhile luma band power dropped by 9–16%, while only 0.17–0.98% of the bins were touched. The lowest PSNR on clean inputs was 27.4 dB. Conclusion: on FHDMi most of the luma energy that coincides with chroma peaks is also in the reference, so it is real content (text, interface patterns, texture). The method was not added. [Log](../luma_notch/train_dev_results.log) · [Prototype](../../../python/classical/luma_notch.py)
 
-## 5. Klasik hattın kapanış durumu
+## 5. Closing state of the classical pipeline
 
-- **Kör klasik tavan:** FHDMi tam karede kör klasik zincir ~+2,3 dB'de doyuyor. DC, eğri ve vinyet varyantlarının hepsi CV'de +1,8–1,9 dB, validation'da +2,2–2,3 dB verdi. Tek kare bilgisinden çekime özgü pozlamayı daha iyi tahmin etmeden bu sınır aşılamaz.
-- **Saf moiré bastırma:** Gözle görülen kroma moiré'si %38 azalıyor (MoireOnly). PSNR'ye katkısı yapısal olarak küçük.
-- **Derin modelden beklenen:** Kalan fark, sahne içeriğini anlayan bir ton tahmini ve luma moiré ile içeriğin ayrılması. Bu M3 hibrit tasarımında ton dalı olarak ele alınmalı.
+- **Blind classical ceiling:** on full FHDMi frames the blind classical chain saturates at ~+2.3 dB. The DC, curve and vignette variants all gave +1.8–1.9 dB in CV and +2.2–2.3 dB on validation. This limit cannot be passed without estimating the capture-specific exposure better from a single frame.
+- **Pure moiré suppression:** visible chroma moiré drops by 38% (MoireOnly). Its contribution to PSNR is structurally small.
+- **What to expect from a deep model:** the remaining gap is a tone estimate that understands the scene content, and separating luma moiré from content. This should be handled as a tone branch in the M3 hybrid design.
 
-## Tekrar üretim
+## Reproduction
 
 ```bash
-.venv/bin/python -m python.classical.fit_tone_curve            # train CV + dondurulmuş model
-# Aşama 1 çıktıları: MATLAB msf_crmd_restore (MoireOnly), 16-bit TIFF olarak
-.venv/bin/python -m python.classical.eval_tone_validation --stage1 <tiff_dizini>
+.venv/bin/python -m python.classical.fit_tone_curve            # train CV + frozen model
+# Stage 1 outputs: MATLAB msf_crmd_restore (MoireOnly), as 16-bit TIFF
+.venv/bin/python -m python.classical.eval_tone_validation --stage1 <tiff_dir>
 ```
 
 ```matlab
 setup; addpath('outputs/classical_final')
-[J, d] = restore_classical_release('ekran.png', 'full-tone');   % yeni seçenek
-[J, d] = restore_classical_release('ekran.png', 'full');        % değişmedi
+[J, d] = restore_classical_release('screen.png', 'full-tone');  % new option
+[J, d] = restore_classical_release('screen.png', 'full');       % unchanged
 test_msf_crmd                                                    % 9/9
 ```
 
-Dosyalar:
+Files:
 - [model](tone_curve_model.json)
-- [MATLAB uygulaması](../../../matlab/classical/msf_crmd/msf_crmd_tone_curve.m)
-- [parite fixture'ı](parity_fixture.mat) (MATLAB/Python farkı 7,8×10⁻¹⁶)
-- [test kaydı](matlab_tests.log)
-- [görüntü bazında metrikler](validation_metrics.csv)
-- `train_normal_equations.pkl`: CV'yi yeniden koşmak için train önbelleği
+- [MATLAB implementation](../../../matlab/classical/msf_crmd/msf_crmd_tone_curve.m)
+- [parity fixture](parity_fixture.mat) (MATLAB/Python difference 7.8×10⁻¹⁶)
+- [test log](matlab_tests.log)
+- [per-image metrics](validation_metrics.csv)
+- `train_normal_equations.pkl`: train cache for rerunning the CV

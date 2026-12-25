@@ -226,17 +226,17 @@ def main():
     counts_md = "\n".join(f"| {r['Split']} | {r['SourcePairs']} | {r['SceneGroups']} | {r['Patches']} | {r['PreviousClassicalPilotPairs']} |" for r in counts)
     (output / "integrity_report.md").write_text(f"""# FHDMi Real Dataset V1
 
-Recursive envanter {int(files.Role.eq('source').sum())} source ve {int(files.Role.eq('target').sum())} target PNG içeriyor. {candidate_count} sayısal ID adayı, {len(records)} geçerli çift. PNG CRC, tam decode, 1920×1080 RGB8, dosya SHA-256 ve piksel SHA-256 kontrol edildi. src_06591.png ve tar_03076.png hariç tutuldu. Kullanılamayan dosyalar ve çiftler CSV kayıtlarında. Tam görüntü alignment taraması, küçültülmüş luminance phase correlation ve kenar korelasyonu kullandı. Şüpheli veya belirsiz çiftler eğitim adayından çıkarılır. Geometrik dönüşüm uygulanmadı.
+The recursive inventory contains {int(files.Role.eq('source').sum())} source and {int(files.Role.eq('target').sum())} target PNGs. {candidate_count} numeric ID candidates, {len(records)} valid pairs. PNG CRC, full decode, 1920×1080 RGB8, file SHA-256 and pixel SHA-256 were checked. src_06591.png and tar_03076.png were excluded. Unusable files and pairs are in the CSV records. The full-image alignment scan used a downscaled luminance phase correlation and an edge correlation. Suspect or uncertain pairs are removed from the training candidates. No geometric transform was applied.
 
-| Bölüm | Kaynak çift | Sahne grubu | Patch | Önceki klasik pilot |
+| Split | Source pairs | Scene groups | Patches | Previous classical pilot |
 |---|---:|---:|---:|---:|
 {counts_md}
 
-Seed {SEED} ile sahne grupları patch yazımından önce ayrıldı. Piksel SHA-256, eş patch hash'i ve 64×36 luminance ve kenar benzerliğiyle bağlı bileşenler oluşturuldu. Train ve validation arasında kaynak, grup, birebir tam içerik ve birebir patch örtüşmesi yok. Yakın sahne taraması sezgiseldir. Büyük kadraj veya aydınlatma değişiklikleri grupları ayırmış olabilir. Her çift aynı 7×4 koordinat gridinde 28 örtüşmeyen patch içerir. Sağdaki 128 ve alttaki 56 piksel grid dışında kalır.
+With seed {SEED}, scene groups were split before the patches were written. Connected components were built from pixel SHA-256, equal patch hashes and 64×36 luminance and edge similarity. There is no source, group, exact full-content or exact patch overlap between train and validation. The near-scene scan is heuristic. Large framing or lighting changes may have split groups. Each pair contains 28 non-overlapping patches on the same 7×4 coordinate grid. The rightmost 128 and bottom 56 pixels fall outside the grid.
 
-Eski klasik pilot listesinden {len(old_ids) - len(missing_previous)}/{len(old_ids)} çift işaretlendi. Dışarıda kalan eski ID'ler {', '.join(sorted(missing_previous)) if missing_previous else 'yok'}.
+{len(old_ids) - len(missing_previous)}/{len(old_ids)} pairs from the old classical pilot list were flagged. Old IDs left out: {', '.join(sorted(missing_previous)) if missing_previous else 'none'}.
 
-FHDe2Net yayını ayrı training ve testing dağıtımları tanımlar. Bu yerel çıkarımda resmi arşiv manifesti ve split üyeliğini doğrulayacak etiket bulunmadı. Train/validation yerel pilot bölümleridir. Resmi test seti eklenmedi ve test sonucu üretilmedi. [FHDe2Net resmi depo]({CITATION}).
+The FHDe2Net release defines separate training and testing distributions. This local extract has no official archive manifest or labels to verify split membership. Train/validation are local pilot splits. The official test set was not added and no test result was produced. [Official FHDe2Net repository]({CITATION}).
 """)
     print(pd.DataFrame(counts).to_string(index=False), flush=True)
 

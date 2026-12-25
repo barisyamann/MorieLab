@@ -146,12 +146,12 @@ def ablation_summary(device, output):
     axes[1].set_ylabel("Degraded vs M2 (%)")
     save_plot(figure, output / "architecture_ablation_comparison.png")
     joint = existing("joint_pilot")
-    write_report(output / "architecture_ablation_report.md", "M3 V2 mimari ve loss ablasyonu", [
-        "Her A0–A7 koşusu M2 başlangıcı, seed 42, batch 2, LR 1e-4, aynı veri ve iki epoch kullanır. Bir seferde bir bileşen kapatıldı. A0 arşivden alındı. Eski A1 ilk epoch'u kesildiği için ayrı iki epoch'luk kayıt kullanıldı. Beş epoch'luk eski loss deneylerinin bütçesi veya ağırlıkları farklıydı.",
-        "Gate kapalıyken sigmoid(-1) sabiti kullanıldı ve max correction 0,1 olarak bırakıldı. Böylece baştaki efektif düzeltme ölçeği aynı. Öğrenilmiş gate zamanla değiştiği için tablo gerçekleşen gate ve correction istatistiklerini ayrı verir. Dilation kapalıyken üç konvolüsyon dilation 1 kullandı. Fusion yerine üç kolun ortalaması alındı. Kullanılmayan gate ve fusion ağırlıkları checkpoint biçimini korumak için modelde kaldı, fakat trainable parametre sayısı azaldı.",
-        *[f"{row.code} {row.experiment} {row.psnr:.5f} dB, A0 farkı {row.psnr_vs_a0_db:+.5f} dB, M2 bozulma %{row.m2_degradation_pct:.2f}. Parametre {row.parameters} toplam ve {row.trainable_parameters} eğitilebilir." for row in frame.itertuples()],
-        f"Beş epoch takip eşiği A1–A4 için |PSNR farkı| ≥ 0,05 dB veya |bozulma farkı| ≥ 5 yüzde puandı. Takibe alınan aday sayısı {len(follow_up)}. İki epoch sonuçları erken eğitim davranışını gösterir.",
-        f"Mevcut joint pilot {joint.psnr:.4f} dB ve %{joint.degradation_pct:.2f} bozulma verdi. Başlangıçta eğitilmiş bir spatial dal ve ayrı Fourier/spatial learning rate kullanıldığı için A0–A7 ile aynı kontrollü mimari ablasyona dahil edilmedi.",
+    write_report(output / "architecture_ablation_report.md", "M3 V2 architecture and loss ablation", [
+        "Each A0–A7 run uses the M2 initialisation, seed 42, batch 2, LR 1e-4, the same data and two epochs. One component was switched off at a time. A0 was taken from the archive. Because the first epoch of the old A1 was interrupted, a separate two-epoch record was used. The older five-epoch loss experiments had a different budget or weights.",
+        "With the gate off, the constant sigmoid(-1) was used and the max correction was left at 0.1, so the initial effective correction scale is the same. Since the learned gate changes over time, the table gives the realised gate and correction statistics separately. With dilation off, the three convolutions used dilation 1. Instead of fusion, the mean of the three branches was taken. Unused gate and fusion weights stayed in the model to keep the checkpoint format, but the number of trainable parameters dropped.",
+        *[f"{row.code} {row.experiment} {row.psnr:.5f} dB, difference to A0 {row.psnr_vs_a0_db:+.5f} dB, degradation vs M2 {row.m2_degradation_pct:.2f}%. Parameters: {row.parameters} total and {row.trainable_parameters} trainable." for row in frame.itertuples()],
+        f"The five-epoch follow-up threshold for A1–A4 was |PSNR difference| ≥ 0.05 dB or |degradation difference| ≥ 5 percentage points. Number of candidates followed up: {len(follow_up)}. Two-epoch results show early training behaviour.",
+        f"The existing joint pilot gave {joint.psnr:.4f} dB and {joint.degradation_pct:.2f}% degradation. Because it used a pretrained spatial branch at the start and separate Fourier/spatial learning rates, it was not included in the same controlled architecture ablation as A0–A7.",
     ])
     return frame
 
@@ -194,8 +194,8 @@ def p1(device):
     clean = pd.read_csv(PHASE / "clean/clean_preservation_per_image.csv")
     triggered = needs_identity_trial(clean)
     paragraphs = [
-        "Identity eğitimi eşiği ortalama MAE +0,001 ve 10 kaynağın en az 7'sinde artış veya SSIM −0,005 ve en az 7 kaynakta düşüş olarak belirlendi.",
-        "Global ölçekler eğitimden önce mevcut frozen checkpoint üzerinde ölçüldü.",
+        "The identity-training threshold was set as a mean MAE increase of +0.001 with an increase on at least 7 of the 10 sources, or an SSIM drop of −0.005 with a decrease on at least 7 sources.",
+        "The global scales were measured on the existing frozen checkpoint before training.",
     ]
     if triggered:
         study = Study(str(device), resume=True)
@@ -211,11 +211,11 @@ def p1(device):
         evaluated = folder / "identity_validation"
         if not (evaluated / "evaluation.json").exists():
             evaluate(candidates, evaluated, device, reference=reference)
-        paragraphs.append("Temiz görüntü koruması eşiği karşılandı. İki 5 epoch identity pilotu ve koruma karşılaştırması kaydedildi.")
+        paragraphs.append("The clean-image preservation threshold was met. Two 5-epoch identity pilots and the preservation comparison were recorded.")
     else:
-        paragraphs.append("M2 ile karşılaştırıldığında temiz görüntü koruması eşiği aşılmadı. Yeni identity ağırlığı eğitimi gerekmedi.")
-    paragraphs.append("Joint ve V3 çıktıları bu aşamada referans olarak korundu. Loss veya mimari için ek tarama yapılmadı.")
-    write_report(folder / "optimization_decision.md", "Sınırlı optimizasyon kararı", paragraphs)
+        paragraphs.append("Compared with M2, the clean-image preservation threshold was not exceeded. No new identity-weight training was needed.")
+    paragraphs.append("The joint and V3 outputs were kept as references at this stage. No additional search was done over the loss or architecture.")
+    write_report(folder / "optimization_decision.md", "Limited optimisation decision", paragraphs)
 
 
 def main():

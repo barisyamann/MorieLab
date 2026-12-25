@@ -100,13 +100,13 @@ def clean_preservation(paths, device, output, gamma=1.0, panels=True):
     summary["worst_pixel_error"] = frame.groupby("model").max_pixel_error.max()
     summary.to_csv(output / "clean_preservation_summary.csv")
     paragraphs = [
-        "Aynı kaynağa ait PNG dosyaları piksel düzeyinde tekilleştirildi ve 10 bağımsız temiz validation kaynağı ölçüldü. PSNR uygulamasında 120 dB sayısal üst sınırdır. Birebir sonuçlar exact_identity alanında ayrıca gösterilir.",
-        "MAE, MSE, SSIM ve renk farkları kırpılmış çıktıdan, clipping ratio ise kırpma öncesindeki [0,1] dışı kanal değerlerinden hesaplandı. RGB sapmaları işaretli kanal ortalamalarıdır. Özet ortalamalara ek olarak kaynağa göre en büyük piksel hatasını verir.",
+        "PNG files of the same source were deduplicated at pixel level, and 10 independent clean validation sources were measured. In the PSNR implementation, 120 dB is the numerical upper bound. Exact results are also shown in the exact_identity field.",
+        "MAE, MSE, SSIM and colour differences were computed from the clipped output, and the clipping ratio from channel values outside [0,1] before clipping. RGB deviations are signed channel means. Besides the summary means, it gives the largest pixel error per source.",
     ]
     if {"M2", OPT} <= set(summary.index):
         m2, hybrid = summary.loc["M2"], summary.loc[OPT]
-        paragraphs.append(f"M2 MAE {m2.mae:.7f} ve SSIM {m2.ssim:.6f}. Optimize hibrit MAE {hybrid.mae:.7f} ve SSIM {hybrid.ssim:.6f}. MAE farkı {hybrid.mae - m2.mae:+.7f}.")
-    write_report(output / "clean_preservation_report.md", "Temiz görüntü koruması", paragraphs)
+        paragraphs.append(f"M2 MAE {m2.mae:.7f} and SSIM {m2.ssim:.6f}. Optimised hybrid MAE {hybrid.mae:.7f} and SSIM {hybrid.ssim:.6f}. MAE difference {hybrid.mae - m2.mae:+.7f}.")
+    write_report(output / "clean_preservation_report.md", "Clean-image preservation", paragraphs)
     return frame, summary
 
 
@@ -211,11 +211,11 @@ def runtime_benchmark(paths, device, output, validation):
     experiments = pd.read_csv(OUTPUT / "experiment_summary.csv")
     v2_pilot = experiments.query("experiment == 'E4' and status == 'measured'").iloc[0]
     v3_pilot = experiments.query("experiment == 'confidence_gate' and status == 'measured'").iloc[0]
-    write_report(output / "runtime_report.md", "Model çalışma süresi ve bellek", [
-        "Float32, 256×256 RGB, batch 1/2/4, eval ve inference mode. Her model ve batch için 20 ısınma, 100 senkron ileri geçiş ölçüldü. Saf model süresi disk I/O, metrik ve kaydetme içermiyor. Uçtan uca ayrı 10 ölçümde giriş/referans PNG çözme, cihaz aktarımı, model, CPU SSIM ve geçici dosyaya çıktı PNG kodlama ve yazma bulunuyor. Disk yazımı işletim sistemi önbelleğini içerir.",
-        "MPS current ve driver allocated değerleri ileri geçişten sonra alınan anlık örneklerdir. Tablodaki en yüksek örnek, cihazın geçici gerçek peak belleğini temsil etmez. Weight-only boyutunda model state_dict ayrı serileştirildi.",
-        f"Batch 1 medyanı M2 {m2.median_ms:.3f} ms, optimize V2 {hybrid.median_ms:.3f} ms, V3 {v3.median_ms:.3f} ms. V2'nin M2'ye göre maliyet çarpanı {hybrid.median_ms/m2.median_ms:.2f}×, validation farkı {hybrid.validation_psnr-m2.validation_psnr:+.4f} dB.",
-        f"Eş bütçeli tarihsel pilot eğitimleri V2/E4 {v2_pilot.runtime_seconds:.2f} s, V3 {v3_pilot.runtime_seconds:.2f} s sürdü. Bunlar beş epoch'un train ve validation sürelerini içerir. Aynı cihazda şimdi ölçülen V3/V2 batch 1 çıkarım oranı {v3.median_ms/hybrid.median_ms:.2f}×. V3 spektral descriptor işlemleri de yapar. Ayrı eğitim oturumları 30 ek parametrenin etkisini tek başına ayırmaz.",
+    write_report(output / "runtime_report.md", "Model run time and memory", [
+        "Float32, 256×256 RGB, batch 1/2/4, eval and inference mode. For each model and batch, 20 warm-up and 100 synchronised forward passes were measured. Pure model time excludes disk I/O, metrics and saving. A separate end-to-end measurement of 10 runs includes input/reference PNG decoding, device transfer, the model, CPU SSIM and encoding and writing the output PNG to a temporary file. Disk writes include the operating system cache.",
+        "The MPS current and driver allocated values are instantaneous samples taken after the forward pass. The highest sample in the table does not represent the device's transient true peak memory. For the weight-only size, the model state_dict was serialised separately.",
+        f"Batch-1 medians: M2 {m2.median_ms:.3f} ms, optimised V2 {hybrid.median_ms:.3f} ms, V3 {v3.median_ms:.3f} ms. V2's cost factor relative to M2 is {hybrid.median_ms/m2.median_ms:.2f}×, validation difference {hybrid.validation_psnr-m2.validation_psnr:+.4f} dB.",
+        f"The equal-budget historical pilot trainings took {v2_pilot.runtime_seconds:.2f} s for V2/E4 and {v3_pilot.runtime_seconds:.2f} s for V3. These include the train and validation times of five epochs. The V3/V2 batch-1 inference ratio now measured on the same device is {v3.median_ms/hybrid.median_ms:.2f}×. V3 also performs spectral descriptor operations. Separate training sessions do not isolate the effect of the 30 extra parameters.",
     ])
     return frame
 
@@ -315,10 +315,10 @@ def fft_benchmark(device, output):
         pd.DataFrame(group).to_csv(output / f"{filename}.csv", index=False)
     correct = pd.DataFrame(accuracy).query("implementation == 'custom' and status == 'measured'")
     derivatives = pd.DataFrame(gradients).query("implementation == 'custom' and status == 'measured'")
-    write_report(output / "fft_benchmark_report.md", "Custom FFT/IFFT doğruluk ve maliyet", [
-        "32–1024 kare, bir örnek ve bir kompleks kanal, float32, ortonormal normalizasyon. Native CPU FFT/IFFT aynı girdiler için sayısal referans. İleri ve geri süreleri her cihazda ayrı, senkronize ölçüldü. Forward süresi autograd grafiği kurulumunu içerir. Gradient aynı gerçek ve sanal cotangent'lerle ölçüldü.",
-        f"Ölçülen custom işlemlerde en büyük mutlak hata {correct.max_abs_error.max():.3g}, en büyük göreli L2 hata {correct.relative_l2_error.max():.3g}, round-trip en büyük hata {correct.round_trip_max_abs_error.max():.3g}, Parseval göreli hata {correct.parseval_relative_error.max():.3g} ve gradient göreli hata {derivatives.relative_l2_error.max():.3g}.",
-        "MPS bellek satırları ileri ve geri sonrasındaki allocated ve driver snapshot değerleridir. CPU tarafında macOS süreç RSS high-water değeri byte cinsinden raporlandı. Bu değer tüm süreç ömrüne aittir ve tek FFT işleminin peak ölçümü değildir. Atlanan hücrelerin nedeni CSV dosyalarında bulunur. Farklı cihazların süreleri üzerinden hızlanma hesaplanmadı.",
+    write_report(output / "fft_benchmark_report.md", "Custom FFT/IFFT accuracy and cost", [
+        "32–1024 squares, one sample and one complex channel, float32, orthonormal normalisation. Native CPU FFT/IFFT is the numerical reference for the same inputs. Forward and backward times were measured separately and synchronised on each device. The forward time includes building the autograd graph. Gradients were measured with the same real and imaginary cotangents.",
+        f"For the measured custom operations: largest absolute error {correct.max_abs_error.max():.3g}, largest relative L2 error {correct.relative_l2_error.max():.3g}, largest round-trip error {correct.round_trip_max_abs_error.max():.3g}, Parseval relative error {correct.parseval_relative_error.max():.3g} and gradient relative error {derivatives.relative_l2_error.max():.3g}.",
+        "The MPS memory rows are the allocated and driver snapshot values after the forward and backward passes. On the CPU side, the macOS process RSS high-water value is reported in bytes. This value covers the whole process lifetime and is not a peak measurement of a single FFT operation. The reasons for skipped cells are in the CSV files. No speed-ups were computed from times on different devices.",
     ])
     return correct, derivatives
 

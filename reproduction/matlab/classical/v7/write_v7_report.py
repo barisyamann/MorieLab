@@ -1,4 +1,4 @@
-"""Render the Turkish V7 report from the frozen benchmark artifacts."""
+"""Render the V7 report from the frozen benchmark artifacts."""
 import json
 from pathlib import Path
 
@@ -9,7 +9,7 @@ FINAL = OUT / "final_report"
 
 
 def fmt(x, decimals=4, signed=False):
-    return format(x, f"{'+' if signed else ''}.{decimals}f").replace("inf", "∞").replace(".", ",").replace("-", "−")
+    return format(x, f"{'+' if signed else ''}.{decimals}f").replace("inf", "∞").replace("-", "−")
 
 
 def rows(frame, columns):
@@ -19,7 +19,7 @@ def rows(frame, columns):
 
 
 def ci_text(row):
-    return f"{fmt(row.Mean, signed=True)} dB, %95 GA [{fmt(row.Low95, signed=True)}, {fmt(row.High95, signed=True)}]"
+    return f"{fmt(row.Mean, signed=True)} dB, 95% CI [{fmt(row.Low95, signed=True)}, {fmt(row.High95, signed=True)}]"
 
 
 def main():
@@ -27,9 +27,9 @@ def main():
     data = pd.read_csv(OUT / "validation/algorithm_summary.csv")
     patches = pd.read_csv(OUT / "validation/per_patch_metrics.csv").query("Algorithm == 'V7_Final'")
     psnr = patches.DeltaPSNR
-    examples = [("En yüksek artış", psnr.idxmax()),
-                ("Medyan değişim", (psnr - psnr.median()).abs().idxmin()),
-                ("En yüksek düşüş", psnr.idxmin())]
+    examples = [("Largest gain", psnr.idxmax()),
+                ("Median change", (psnr - psnr.median()).abs().idxmin()),
+                ("Largest drop", psnr.idxmin())]
     panels = " · ".join(
         f"[{name}]({'../visualizations/' + patches.loc[index, 'ID'] + '_panel.png'})"
         for name, index in examples
@@ -47,9 +47,9 @@ def main():
     if not without_edge.empty:
         other = without_edge.iloc[0]
         full = ablations[ablations.Algorithm == "A0_Full"].iloc[0]
-        ablation_text = (f"Kenar koruması kaldırıldığında ΔPSNR {fmt(full.DeltaPSNR, signed=True)} dB'den "
-                         f"{fmt(other.DeltaPSNR, signed=True)} dB'ye, gerileme %{fmt(full.DegradedPct, 2)}'den "
-                         f"%{fmt(other.DegradedPct, 2)}'ye çıktı. ")
+        ablation_text = (f"Removing edge protection changed ΔPSNR from {fmt(full.DeltaPSNR, signed=True)} dB "
+                         f"to {fmt(other.DeltaPSNR, signed=True)} dB and regressions from {fmt(full.DegradedPct, 2)}% "
+                         f"to {fmt(other.DegradedPct, 2)}%. ")
     c = cfg["Final"]
     m = real.set_index("Algorithm").loc["V7_Final"]
     k = clean.set_index("Algorithm").loc["V7_Final"]
@@ -72,17 +72,17 @@ def main():
         conf = pd.read_csv(conf_path).set_index("Algorithm")
         names = ("Probe_gate", "Probe_no_gate") if "Probe_gate" in conf.index else ("D_gate", "D_no_gate")
         g, u = (conf.loc[name] for name in names)
-        scope = ("D füzyonuna uygun dal çıkmadı. Sabit güven eşiği, tek başına final adayı üzerinde keşif deneyi olarak ölçüldü. "
+        scope = ("No branch qualified for D fusion. A fixed confidence threshold was measured as an exploratory experiment on the final candidate alone. "
                  if names[0] == "Probe_gate" else "")
-        gate_text = (scope + f"Gating ile gerileme %{fmt(g.DegradedPct, 2)}, kapı devre dışıyken %{fmt(u.DegradedPct, 2)}. "
-                     f"Ortalama ΔPSNR sırasıyla {fmt(g.DeltaPSNR, signed=True)} ve {fmt(u.DeltaPSNR, signed=True)} dB.")
+        gate_text = (scope + f"With gating, regressions were {fmt(g.DegradedPct, 2)}%; with the gate disabled, {fmt(u.DegradedPct, 2)}%. "
+                     f"Mean ΔPSNR {fmt(g.DeltaPSNR, signed=True)} and {fmt(u.DeltaPSNR, signed=True)} dB respectively.")
     else:
-        gate_text = ("Geliştirmede füzyona giriş eşiğini geçen dal çıkmadı. D konfigürasyonu giriş görüntüsünü döndürdü. "
-                     "Bu protokolde aktif güven kapısının gerilemeye katkısı için veri oluşmadı.")
+        gate_text = ("In development no branch passed the threshold for entering fusion. The D configuration returned the input image. "
+                     "Under this protocol no data arose on the contribution of an active confidence gate to regressions.")
     h = history[history.Selected.astype(bool)][["Algorithm", "Phase", "Score"]]
-    choice = "\n".join(f"- {r.Algorithm} · {r.Phase} · geliştirme skoru {fmt(r.Score, signed=True)}" for r in h.itertuples())
+    choice = "\n".join(f"- {r.Algorithm} · {r.Phase} · development score {fmt(r.Score, signed=True)}" for r in h.itertuples())
     acceptance = "\n".join(
-        f"| {r.Criterion} | {fmt(r.Value)} | {r.Operator} {fmt(r.Minimum, 2)} | {'Geçti' if r.MinimumPassed else 'Kaldı'} |"
+        f"| {r.Criterion} | {fmt(r.Value)} | {r.Operator} {fmt(r.Minimum, 2)} | {'Passed' if r.MinimumPassed else 'Failed'} |"
         for r in flags.itertuples()
     )
     real_cols = [("InputPSNR", 3, False), ("OutputPSNR", 3, False), ("DeltaPSNR", 4, True),
@@ -92,83 +92,83 @@ def main():
     synth_cols = [("DeltaPSNR", 4, True), ("DeltaSSIM", 5, True), ("ImprovedPct", 2, False), ("DegradedPct", 2, False)]
     ablation_cols = [("DeltaPSNR", 4, True), ("DeltaSSIM", 5, True), ("DegradedPct", 2, False), ("MedianRuntime_s", 4, False)]
 
-    verdict = "V7 gerçek FHDMi kabul hedeflerine ulaştı." if qualified else "V7 gerçek FHDMi kabul hedeflerine ulaşmadı."
-    full_text = ("Kabulü geçen aday için tam çözünürlük pilotu [ölçüm tablosunda](../full_resolution/pilot.csv)." if qualified
-                 else "Beş görüntülük tam çözünürlük ve bellek pilotu için önkoşul patch başarısıydı. Bu koşul karşılanmadı. V7-Fast ve V7-Quality için yayınlanabilir iki kalite profili seçilmedi.")
-    report = f"""# MoireLab V7 sonuç raporu
+    verdict = "V7 reached the real FHDMi acceptance targets." if qualified else "V7 did not reach the real FHDMi acceptance targets."
+    full_text = ("The full-resolution pilot for the accepted candidate is [in the measurement table](../full_resolution/pilot.csv)." if qualified
+                 else "Patch success was the precondition for the five-image full-resolution and memory pilot. This condition was not met. Two publishable quality profiles for V7-Fast and V7-Quality were not selected.")
+    report = f"""# MoireLab V7 results report
 
-**{verdict}** Geliştirmede dondurulan `{c['label']}` final adayı, 244 gerçek validation patch'inde ortalama **{fmt(m.DeltaPSNR, signed=True)} dB** ve **{fmt(m.DeltaSSIM, 5, True)} SSIM** değişimi verdi. Patch iyileşme oranı %{fmt(m.ImprovedPct, 2)}, gerileme oranı %{fmt(m.DegradedPct, 2)}. V7 Final toplam sekiz gerçek kalite, istatistik ve temiz koruma koşulunun {passed}'ini geçti.
+**{verdict}** The `{c['label']}` final candidate, frozen in development, gave a mean change of **{fmt(m.DeltaPSNR, signed=True)} dB** and **{fmt(m.DeltaSSIM, 5, True)} SSIM** on 244 real validation patches. Patch improvement rate {fmt(m.ImprovedPct, 2)}%, regression rate {fmt(m.DegradedPct, 2)}%. V7 Final passed {passed} of the eight real quality, statistics and clean-preservation conditions.
 
-## Deney protokolü ve kalite kontrolü
+## Experiment protocol and quality control
 
-311 kaynak ve hedef çiftinin dosya hash'i doğrulandı. Önceki bütünlük kabulünden geçen 310 görüntü çifti 249 train ve 61 validation kaynağına dağıtılmıştı. Development, eski pilotta yer alan 10 train kaynak ve 40 sabit crop. Validation, 61 kaynak, 54 sahne grubu ve 244 sabit crop. 11 validation kaynağı eski klasik pilotta görülmüştü. 50 kaynaklık duyarlılık analizi ayrıca raporlandı. Synthetic V3 validation 240 crop. Clean deneyinde her gerçek validation kaynağından önceden sabitlenen ilk crop kullanıldı. Benchmark girişinde resize ya da görüntüye özel parametre seçimi yapılmadı. 153 mevcut ve 11 yeni MATLAB testi geçti. 249 önceki dosya/paket hash kontrolü eşleşti. [Veri protokolü](../holdout/protocol.md) · [Testler](unit_test_summary.txt) · [Hash kontrolü](prior_integrity.txt)
+The file hashes of 311 source and target pairs were verified. The 310 image pairs that passed the earlier integrity check had been split into 249 train and 61 validation sources. Development: 10 train sources from the old pilot and 40 fixed crops. Validation: 61 sources, 54 scene groups and 244 fixed crops. 11 validation sources had been seen in the old classical pilot. A 50-source sensitivity analysis is reported separately. Synthetic V3 validation: 240 crops. In the clean experiment, the first crop of each real validation source, fixed in advance, was used. No resize or image-specific parameter selection was done at the benchmark input. 153 existing and 11 new MATLAB tests passed. 249 earlier file/package hash checks matched. [Data protocol](../holdout/protocol.md) · [Tests](unit_test_summary.txt) · [Hash check](prior_integrity.txt)
 
-## 1–2. Önceki filtreler ve oracle
+## 1–2. Earlier filters and oracle
 
-DC dışındaki residual enerjinin %78,44'ü 0,08 çevrim/pikselin altında, temiz spektrumla normalize örtüşme 0,863. Residual MSE'nin ortalama %70,95'i crop başına RGB sabit seviyelerinden geliyor. Önceki full-resolution ölçümde 33 görüntünün 31'inde V1, 24'ünde V6 tepe bulamadı. Development crop'larında V6 38/40 örnekte tepe buldu ve ortalama ΔPSNR −0,0557 dB. V6'nın çıkardığı spektrum ile gerçek residualın kompleks hizası 0,0045. Küçük optik kayıt hataları, fotometri ve çok düşük frekanslı desenler ayrı ayrı ölçülemedi. [Hata tanısı](../failure_diagnosis/failure_report.md)
+78.44% of the non-DC residual energy is below 0.08 cycles/pixel; the overlap normalised by the clean spectrum is 0.863. On average 70.95% of the residual MSE comes from per-crop constant RGB levels. In the earlier full-resolution measurement, V1 found no peaks on 31 of 33 images and V6 on 24. On the development crops V6 found peaks on 38/40 samples, with a mean ΔPSNR of −0.0557 dB. The complex alignment between the spectrum removed by V6 and the true residual is 0.0045. Small optical registration errors, photometry and very-low-frequency patterns could not be measured separately. [Failure diagnosis](../failure_diagnosis/failure_report.md)
 
-Aynı 40 crop'ta attenuation oracle **+0,5093 dB ve +0,03961 SSIM**, [0,4] amplification oracle **+0,9768 dB ve +0,02748 SSIM**. İlk fark tepe/maske seçimi için iyileşme payı, ikinci fark salt bastırma kısıtı için ölçek veriyor. Faz ve DC iki oracle'da da korundu. M2'nin gerçek çarpan tabanlı maskesi aynı kapasite sorularını taşır. [Oracle analizi](../oracle_analysis/oracle_report.md) · [Literatür](../research/literature_review.md)
+On the same 40 crops, the attenuation oracle gives **+0.5093 dB and +0.03961 SSIM** and the [0,4] amplification oracle **+0.9768 dB and +0.02748 SSIM**. The first difference gives the room for improvement in peak/mask selection, the second the scale of the suppression-only constraint. Phase and DC were kept in both oracles. M2's real multiplier-based mask carries the same capacity questions. [Oracle analysis](../oracle_analysis/oracle_report.md) · [Literature](../research/literature_review.md)
 
-## 3–8. Alternatifler, seçim ve identity kıyası
+## 3–8. Alternatives, selection and comparison with identity
 
-16 başlangıç konfigürasyonu, üç sınırlı fine-search ve üç D füzyon varyantı çalıştı. Seçim skoru ortalama ve medyan PSNR, SSIM, gerileme ve ağır gerileme, clean koruma ve süreye bağlı. Konfigürasyon gerçek veya sentetik validation skorlarına göre tekrar seçilmedi.
+16 initial configurations, three bounded fine searches and three D fusion variants were run. The selection score depends on mean and median PSNR, SSIM, regressions and severe regressions, clean preservation and time. The configuration was not reselected on real or synthetic validation scores.
 
 {choice}
 
-- **En yüksek validation ortalama ΔPSNR** V7 aileleri içinde {best.Algorithm.replace("_", " ")} ile {fmt(best.DeltaPSNR, signed=True)} dB. Identity karşısındaki sahne kıyası {ci_text(best_ci)}. Medyan süre {fmt(best.MedianRuntime_s * 1000, 1)} ms. Bu sıralama final seçildikten sonra ölçüldü.
-- **Düşük rank** A'nın clean-rank RGB ve kroma seçenekleri development'ta sırasıyla {fmt(a['A_clean_rgb'], signed=True)} ve {fmt(a['A_clean_chroma'], signed=True)} dB verdi. TV ve rank-M kroma/yön seçenekleri {fmt(a['A_tv_chroma'], signed=True)} ve {fmt(a['A_tv_oriented'], signed=True)} dB. Rank-M hipotezi ilk taramada güçlü bir kazanım göstermedi.
-- **Çok ölçekli B** Seçilen B ayarı `{cfg['B']['label']}`. Development'ta kroma residual payı medyan üstü grupta {fmt(b_chroma.loc['above_median'].DeltaPSNR, signed=True)} dB, kalan grupta {fmt(b_chroma.loc['at_or_below_median'].DeltaPSNR, signed=True)} dB. Bu etiketler residualdan türetilmiş keşif grupları. FHDMi için güvenilir desen türü etiketleri yok. Synthetic desen ve şiddet kırılımı yayınlandı.
-- **Yönlü C** Tüm 32/64/128/256 pencere boyları ve %25/%50/%75 örtüşme seçenekleri kontrollü varyantlarda yer aldı. `{cfg['C']['label']}` seçildi. Validation ΔPSNR {fmt(real.set_index('Algorithm').loc['V7_C'].DeltaPSNR, signed=True)} dB. Bu büyüklük +0,5 dB hedefiyle karşılaştırılarak okunmalı.
-- **Güven ve D** {gate_text} V7 D ortalama {fmt(d0.DeltaPSNR, signed=True)} dB.
-- **V7 Final ve identity** Sahne ağırlıklı etki {ci_text(final.loc['Identity'])}. CI alt sınırı sıfırdan {'büyük' if final.loc['Identity'].Low95 > 0 else 'küçük veya eşit'}. [Optimizasyon geçmişi](../optimization/optimization_history.csv) · [Dondurulan ayarlar](final_v7_config.json) · [Ailelerin matematiksel modeli](../research/v7_mathematical_model.md)
+- **Highest validation mean ΔPSNR** within the V7 families: {best.Algorithm.replace("_", " ")} with {fmt(best.DeltaPSNR, signed=True)} dB. Scene comparison against identity: {ci_text(best_ci)}. Median time {fmt(best.MedianRuntime_s * 1000, 1)} ms. This ranking was measured after the final was selected.
+- **Low rank** A's clean-rank RGB and chroma options gave {fmt(a['A_clean_rgb'], signed=True)} and {fmt(a['A_clean_chroma'], signed=True)} dB in development. The TV and rank-M chroma/orientation options gave {fmt(a['A_tv_chroma'], signed=True)} and {fmt(a['A_tv_oriented'], signed=True)} dB. The rank-M hypothesis showed no strong gain in the first sweep.
+- **Multi-scale B** The selected B setting is `{cfg['B']['label']}`. In development, the group with an above-median chroma residual share gave {fmt(b_chroma.loc['above_median'].DeltaPSNR, signed=True)} dB and the rest {fmt(b_chroma.loc['at_or_below_median'].DeltaPSNR, signed=True)} dB. These labels are exploratory groups derived from the residual. There are no reliable pattern-type labels for FHDMi. The synthetic pattern and severity breakdown was published.
+- **Directional C** All 32/64/128/256 window sizes and 25%/50%/75% overlap options were included in controlled variants. `{cfg['C']['label']}` was selected. Validation ΔPSNR {fmt(real.set_index('Algorithm').loc['V7_C'].DeltaPSNR, signed=True)} dB. This size should be read against the +0.5 dB target.
+- **Confidence and D** {gate_text} V7 D mean {fmt(d0.DeltaPSNR, signed=True)} dB.
+- **V7 Final and identity** Scene-weighted effect {ci_text(final.loc['Identity'])}. The lower CI bound is {'above' if final.loc['Identity'].Low95 > 0 else 'at or below'} zero. [Optimisation history](../optimization/optimization_history.csv) · [Frozen settings](final_v7_config.json) · [Mathematical model of the families](../research/v7_mathematical_model.md)
 
-## 9–10. Gerçek validation kıyası
+## 9–10. Real validation comparison
 
-V7 Final − Global V6 sahne düzeyinde {ci_text(final.loc['Global_V6'])}. Önceki klasik pilotla kesişen 11 kaynak denklemden çıkarıldığında identity kıyası {ci_text(low_pilot_overlap.loc['Identity'])}, V6 kıyası {ci_text(low_pilot_overlap.loc['Global_V6'])}. Finalin identity karşısında SSIM farkı {fmt(ssim_ci.loc['Identity'].Mean, 5, True)}, %95 GA [{fmt(ssim_ci.loc['Identity'].Low95, 5, True)}, {fmt(ssim_ci.loc['Identity'].High95, 5, True)}]. 10.000 tekrar, eşli sahne bootstrap, güven aralığı nominal %95. Tablodaki ortalamalar patch ağırlıklı. Her kaynak için dört patch olduğundan source ağırlıklı ortalama aynıdır. Sahne düzeyindeki ortalama, tekrar eden sahneleri tekilleştirir.
+V7 Final − Global V6 at scene level: {ci_text(final.loc['Global_V6'])}. With the 11 sources that overlap the earlier classical pilot removed, the identity comparison is {ci_text(low_pilot_overlap.loc['Identity'])} and the V6 comparison {ci_text(low_pilot_overlap.loc['Global_V6'])}. SSIM difference of the final against identity {fmt(ssim_ci.loc['Identity'].Mean, 5, True)}, 95% CI [{fmt(ssim_ci.loc['Identity'].Low95, 5, True)}, {fmt(ssim_ci.loc['Identity'].High95, 5, True)}]. 10,000 repeats, paired scene bootstrap, nominal 95% confidence interval. The means in the table are patch-weighted. Since each source has four patches, the source-weighted mean is the same. The scene-level mean deduplicates repeated scenes.
 
-| Yöntem | Giriş PSNR | Çıkış PSNR | ΔPSNR | Giriş SSIM | Çıkış SSIM | ΔSSIM | İyileşen % | Gerileyen % | Ağır % | Medyan s | P95 s |
+| Method | Input PSNR | Output PSNR | ΔPSNR | Input SSIM | Output SSIM | ΔSSIM | Improved % | Regressed % | Severe % | Median s | P95 s |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 {rows(real, real_cols)}
 
-Ağır gerileme < −0,5 dB. İyileşme > +0,1 dB, gerileme < −0,1 dB. [Patch, MSE, MAE ve kroma ölçümleri](../validation/per_patch_metrics.csv) · [Kaynak özeti](../validation/source_summary.csv) · [Bootstrap sonuçları](../validation/bootstrap_confidence_intervals.csv) · [Karşılaştırma grafiği](../visualizations/real_validation.png)
+Severe regression < −0.5 dB. Improvement > +0.1 dB, regression < −0.1 dB. [Patch, MSE, MAE and chroma measurements](../validation/per_patch_metrics.csv) · [Source summary](../validation/source_summary.csv) · [Bootstrap results](../validation/bootstrap_confidence_intervals.csv) · [Comparison plot](../visualizations/real_validation.png)
 
-## 11. Temiz görüntü ve bileşen etkileri
+## 11. Clean images and component effects
 
-Final temiz görüntü ortalama PSNR {fmt(k.OutputPSNR, 3)} dB, havuzlanmış MSE üzerinden PSNR {fmt(k.PooledMSEPSNR, 3)} dB, SSIM {fmt(k.OutputSSIM, 5)}, MAE {fmt(k.MAE, 6)}, en büyük mutlak piksel hatası {fmt(k.MaxError, 5)}, kroma RMSE {fmt(k.ChromaRMSE, 6)}. Gradyan genlik oranı {fmt(k.GradientRatio, 5)}, güçlü kenar korunumu {fmt(k.EdgeRetention, 5)}, yüksek frekans norm oranı {fmt(k.HighFrequencyRatio, 5)}. İdeal oranlar 1. Final temiz PSNR ve SSIM hedeflerini geçti. Güçlü kenar ve yüksek frekans oranları yaklaşık %90, dolayısıyla ince detayda ölçülebilir kayıp var. Temiz özet tablosunda sayısal olarak birebir kalan patch sayısı ve havuzlanmış MSE üzerinden PSNR da bulunuyor. Sahadaki temiz görüntü dağılımları ayrı olabilir.
+Final clean-image mean PSNR {fmt(k.OutputPSNR, 3)} dB, PSNR from pooled MSE {fmt(k.PooledMSEPSNR, 3)} dB, SSIM {fmt(k.OutputSSIM, 5)}, MAE {fmt(k.MAE, 6)}, largest absolute pixel error {fmt(k.MaxError, 5)}, chroma RMSE {fmt(k.ChromaRMSE, 6)}. Gradient magnitude ratio {fmt(k.GradientRatio, 5)}, strong-edge retention {fmt(k.EdgeRetention, 5)}, high-frequency norm ratio {fmt(k.HighFrequencyRatio, 5)}. The ideal ratios are 1. The final passed the clean PSNR and SSIM targets. The strong-edge and high-frequency ratios are about 90%, so there is a measurable loss of fine detail. The clean summary table also gives the number of numerically unchanged patches and the PSNR from pooled MSE. Clean-image distributions in the field may differ.
 
-| Ablasyon | ΔPSNR | ΔSSIM | Gerileyen % | Medyan s |
+| Ablation | ΔPSNR | ΔSSIM | Regressed % | Median s |
 |---|---:|---:|---:|---:|
 {rows(ablations, ablation_cols)}
 
-{ablation_text}Finalin ablasyonu düşük rank katmanı ve kenar korumasını kapsıyor. [Temiz patch ölçümleri](../clean_preservation/clean_preservation.csv) · [Ablasyon](../ablations/ablation_summary.csv) · [Süre](../runtime/runtime_summary.csv)
+{ablation_text}The ablation of the final covers the low-rank layer and edge protection. [Clean patch measurements](../clean_preservation/clean_preservation.csv) · [Ablation](../ablations/ablation_summary.csv) · [Time](../runtime/runtime_summary.csv)
 
 ## 12. Synthetic V3 validation
 
-V7 Final {fmt(sy.loc['V7_Final'].DeltaPSNR, signed=True)} dB, Global V6 {fmt(sy.loc['Global_V6'].DeltaPSNR, signed=True)} dB. Gerçek development ile dondurulan ayarlar Synthetic V3'e aynen uygulandı. Inference RGB görüntüyü ve sabit ayarları alır. Sentetik test skoru seçimde kullanılmadı.
+V7 Final {fmt(sy.loc['V7_Final'].DeltaPSNR, signed=True)} dB, Global V6 {fmt(sy.loc['Global_V6'].DeltaPSNR, signed=True)} dB. The settings frozen on real development were applied unchanged to Synthetic V3. Inference takes the RGB image and the fixed settings. The synthetic test score was not used for selection.
 
-| Yöntem | ΔPSNR | ΔSSIM | İyileşen % | Gerileyen % |
+| Method | ΔPSNR | ΔSSIM | Improved % | Regressed % |
 |---|---:|---:|---:|---:|
 {rows(synth, synth_cols)}
 
-[Desen ve şiddet kırılımı](../validation/synthetic_by_pattern.csv)
+[Pattern and severity breakdown](../validation/synthetic_by_pattern.csv)
 
-## 13. Kabul kriterleri
+## 13. Acceptance criteria
 
-| V7 Final kriteri | Ölçüm | Alt hedef | Sonuç |
+| V7 Final criterion | Measurement | Minimum target | Result |
 |---|---:|---:|---|
 {acceptance}
 
-Güçlü hedefler +2 dB, +0,04 SSIM, en az %80 iyileşme ve en fazla %5 gerileme. [Bütün yöntemler ve güçlü hedefler](acceptance_criteria.csv)
+Strong targets: +2 dB, +0.04 SSIM, at least 80% improved and at most 5% regressed. [All methods and strong targets](acceptance_criteria.csv)
 
-## 14–15. Kalan sınırlar ve aktarım
+## 14–15. Remaining limits and transfer
 
-{full_text} Bağımsız FHDMi holdout, resmî test üyeliği veya AI/Colab grupları dışında doğrulanmış ek kaynaklar gerektiriyor. Bu validasyon sonuçlarıyla bağımsız test genellemesi yapılmadı. Bölgesel açısal maskeler, düşük frekans alanları, lokal kroma sapması ve temiz doku arasındaki ayrımı tek görüntüden hâlâ zayıf kuruyor.
+{full_text} An independent FHDMi holdout needs official test membership or verified extra sources beyond the AI/Colab groups. No independent test generalisation was made from these validation results. Regional angular masks still separate low-frequency fields, local chroma deviation and clean texture poorly from a single image.
 
-Sonraki araştırma adımı eşli capture için küçük kayıt farkını ve renk/ton cevabını bağımsız ölçmek. Sabit DC, çok düşük frekanstaki optik bantlar ve moiré desenini ayrı ölçmek, referans fotometrisi ile restorasyon gücünü ayırmaya yardım eder. M2 için sabit DC koruması yanında sınırlı gerçek kazanç veya lokal periyodiklik önbilgisi kontrollü bir deney olabilir. M3 için kroma/kenar güven haritaları ve bounded corrections hata analizi veya korunma önseli olarak karşılaştırılabilir. FHDMi'de bu aktarımın faydası ölçülmedi. Yeni AI eğitimi başlatılmadı.
+The next research step is to measure the small registration difference and the colour/tone response of paired captures independently. Measuring the constant DC, very-low-frequency optical bands and the moiré pattern separately helps separate the reference photometry from the restoration strength. For M2, a bounded real gain or a local periodicity prior next to constant DC protection could be a controlled experiment. For M3, chroma/edge confidence maps and bounded corrections can be compared as error analysis or a preservation prior. The benefit of this transfer was not measured on FHDMi. No new AI training was started.
 
-## Tekrar üretim
+## Reproduction
 
-Proje kökünde MATLAB `setup; reproduce_v7_benchmark`. Tek aşama örneği `reproduce_v7_benchmark("real")`. CSV toplama `.venv/bin/python matlab/classical/v7/summarize_v7.py`. Grafikler `.venv/bin/python matlab/classical/v7/plot_v7.py`. Rapor `.venv/bin/python matlab/classical/v7/write_v7_report.py`. Görsel örnek panellerinde üst sıra corrupted, referans ve V7, alt sıra Global V6, dört kat referans hata haritası ve yirmi kat düzeltme haritası. {panels}. V7 giriş noktası `restore_moire_v7(I)` dondurulmuş JSON ayarını yükler. [Değişiklik envanteri](changed_files.md)
+From the project root in MATLAB: `setup; reproduce_v7_benchmark`. Single-stage example: `reproduce_v7_benchmark("real")`. CSV aggregation: `.venv/bin/python matlab/classical/v7/summarize_v7.py`. Plots: `.venv/bin/python matlab/classical/v7/plot_v7.py`. Report: `.venv/bin/python matlab/classical/v7/write_v7_report.py`. In the visual example panels the top row is corrupted, reference and V7, and the bottom row Global V6, a 4× reference error map and a 20× correction map. {panels}. The V7 entry point `restore_moire_v7(I)` loads the frozen JSON settings. [Change inventory](changed_files.md)
 """
     (FINAL / "final_v7_report.md").write_text(report, encoding="utf-8")
 

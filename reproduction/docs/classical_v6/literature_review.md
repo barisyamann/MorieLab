@@ -1,17 +1,17 @@
-# Literatür incelemesi
+# Literature review
 
-## Sur ve Grédiac (2015)
+## Sur and Grédiac (2015)
 
-Çalışma, doğal görüntülerin beklenen güç spektrumunu kullanarak periyodik ve yarı periyodik gürültüyü frekans alanında saptıyor. Yazarlar görüntüyü pencereli ve örtüşen yamalara bölüyor, ortalama güç spektrumunu hesaplıyor, radyal güç yasasına uyduruyor ve beklenen spektruma göre istatistiksel aykırı katsayıları maskeliyor. Çalışma ayrıca tahmin edilen gürültünün geri çıkarılması için kaynak ayrımı yaklaşımını inceliyor. [Yazarın tam metni](https://members.loria.fr/FSur/articles/sur15automated.pdf#page=2) · [ARPENOS yazılım sayfası](https://members.loria.fr/FSur/software/)
+The work detects periodic and quasi-periodic noise in the frequency domain using the expected power spectrum of natural images. The authors split the image into windowed, overlapping patches, compute the mean power spectrum, fit it to a radial power law and mask coefficients that are statistical outliers relative to the expected spectrum. The work also studies a source-separation approach for subtracting the estimated noise. [Author's full text](https://members.loria.fr/FSur/articles/sur15automated.pdf#page=2) · [ARPENOS software page](https://members.loria.fr/FSur/software/)
 
-MoireLab, tek merkezlenmiş spektrumun halka medyanlarına sağlam regresyon uyguluyor. Radyal artık, mevcut yerel medyan artığıyla birleştirilebiliyor. MoireLab varyantının tahmincisi, artık birleştirme, yerel tepe seçimi ve maske geometrisi ARPENOS uygulamasından bağımsızdır.
+MoireLab applies robust regression to the ring medians of a single centred spectrum. The radial residual can be combined with the existing local median residual. The estimator, residual combination, local peak selection and mask geometry of the MoireLab variant are independent of the ARPENOS implementation.
 
 ## Varghese (2016)
 
-Çalışma, periyodik gürültü tepelerini görüntünün frekans alanında adaptif bir eşik fonksiyonuyla işaretliyor. İşaretli katsayıları düzeltmeyi ve ters dönüşümle görüntüyü yeniden elde etmeyi inceliyor. Yayıncı özeti, yazarın dağıtım sayfası ve açık metindeki 3–15 numaralı denklemler incelendi. MATLAB Central arşiv isteği 404 döndü. Bağımsız ATBF uyarlaması bu denklemlerden yazıldı ve literatür alt deneyinde ayrı etiketlendi. [Yayıncı özeti](https://www.sciencedirect.com/science/article/pii/S1434841116309414) · [Yazarın MATLAB dağıtımı](https://www.mathworks.com/matlabcentral/fileexchange/74412-adaptive-threshold-based-frequency-domain-filter)
+The work marks periodic noise peaks in the frequency domain of the image with an adaptive threshold function. It studies correcting the marked coefficients and recovering the image with the inverse transform. The publisher abstract, the author's distribution page and equations 3–15 of the open text were reviewed. The MATLAB Central archive request returned 404. The independent ATBF adaptation was written from these equations and labelled separately in the literature sub-experiment. [Publisher abstract](https://www.sciencedirect.com/science/article/pii/S1434841116309414) · [Author's MATLAB distribution](https://www.mathworks.com/matlabcentral/fileexchange/74412-adaptive-threshold-based-frequency-domain-filter)
 
-Bağımsız ATBF varyantı 5×5 Laplasyen, merkezden dışa halkasal eşikleme ve 3×3 önceki komşu minimumunu uygular. Özel FFT, çok kanallı uygulama ve Hermit simetrisi için genlik çarpanları kullanır.
+The independent ATBF variant applies a 5×5 Laplacian, ring-wise thresholding from the centre outwards and a 3×3 previous-neighbour minimum. It uses the custom FFT, a multi-channel implementation and magnitude multipliers for Hermitian symmetry.
 
-V6 varyantı, eşlenik şüpheli bölgelerin dışından periyodik komşuluk medyanı çıkarıp genliği bu değere doğru azaltıyor. Karmaşık katsayının gözlenen fazını koruyor. Gaussian ve Butterworth karşılaştırmalarında aynı blind detector kullanılıyor.
+The V6 variant takes a periodic neighbourhood median from outside the conjugate suspect regions and reduces the magnitude towards this value. It keeps the observed phase of the complex coefficient. The same blind detector is used in the Gaussian and Butterworth comparisons.
 
-Bu iki çalışma genel periyodik ve yarı periyodik gürültü üzerine kuruludur. MoireLab’in sentetik ve gerçek ekran çekimi ölçümleri bu nedenle ayrı değerlendirilir.
+These two works are built on general periodic and quasi-periodic noise. For this reason, MoireLab's synthetic and real screen-capture measurements are evaluated separately.

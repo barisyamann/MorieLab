@@ -1,9 +1,9 @@
-# Sınırlamalar ve sonraki çalışma
+# Limitations and future work
 
-Radyal güç yasası doğal görüntü spektrumunun yaklaşık bir özetidir. Kumaş, mimari dokular ve düzenli metin çizgileri benzer biçimde spektral tepelere yol açabilir. Komşu bloklarda tekrar görülme, doğal periyodik dokuyu tek başına ayırmaz. Yerel güven ve çıkarılan enerji aralığı bu nedenle birlikte kullanılır.
+The radial power law is an approximate summary of the natural-image spectrum. Fabric, architectural textures and regular lines of text can also produce spectral peaks. Recurrence in neighbouring blocks does not by itself separate natural periodic texture. This is why local confidence and the removed-energy range are used together.
 
-Komşu katsayı medyanı temiz görüntünün gerçek genliğini yaklaşıklar. Katsayının bozulmuş fazı kullanıldığı için faz hatası ve geniş bantlı bozulmalar kalabilir. Blok küçüldükçe yerel frekans çözünürlüğü azalır. Global bir tepenin doğru çevrim/piksel değeri bilinse bile küçük blokta yakın doğal frekanslardan ayrılması zorlaşabilir.
+The neighbouring-coefficient median approximates the true magnitude of the clean image. Because the corrupted phase of the coefficient is used, phase errors and broadband degradations can remain. As blocks get smaller, the local frequency resolution drops. Even when the correct cycles/pixel value of a global peak is known, separating it from nearby natural frequencies in a small block can become harder.
 
-Dataset V3 farklı 50 doğal kaynak içerir ve kaynak bazlı ayrım yapar. Sentetik bozulmalar gerçek ekran-kamera çiftlerindeki optik, sensör ve hizalama etkilerini temsil etmekte sınırlıdır. Gerçek veri sonuçlarının kapsamı deney raporunda ayrıca verilir.
+Dataset V3 contains 50 distinct natural sources and is split by source. Synthetic degradations are limited in how well they represent the optical, sensor and alignment effects of real screen-camera pairs. The scope of the real-data results is given separately in the experiment report.
 
-Olası ileriki bir çalışma, öğrenilebilir Fourier filtrelerinin klasik genlik düzeltmesiyle aynı kaynak ayrımı ve koruma metrikleri üzerinden karşılaştırılmasıdır.
+A possible future work is to compare learnable Fourier filters with the classical magnitude correction using the same source split and preservation metrics.

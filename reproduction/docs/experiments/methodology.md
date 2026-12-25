@@ -1,27 +1,27 @@
-# Deney protokolü
+# Experiment protocol
 
-## Alpha kayıtları
+## Alpha logs
 
-İki arşiv koşusu aynı Gaussian V1 yapılandırması ve 48 validation çifti kullanır. Coarse koşuda 7 alpha × 48 çift ve 14 temiz kaynak değerlendirmesi vardır. Fine koşuda 9 alpha × 48 çift ve 18 temiz kaynak değerlendirmesi vardır. Alpha 5 ve 6 iki koşuda ortaktır. Birleşik tarama bu konfigürasyonları tekrar hesaplamaz. Tarihsel çalışma süreleri kendi koşularına aittir.
+The two archived runs use the same Gaussian V1 configuration and 48 validation pairs. The coarse run has 7 alphas × 48 pairs and 14 clean-source evaluations. The fine run has 9 alphas × 48 pairs and 18 clean-source evaluations. Alphas 5 and 6 are shared by both runs. The combined sweep does not recompute these configurations. Historical run times belong to their own runs.
 
-## Parametre seçimi
+## Parameter selection
 
-İlk koordinatlar alpha ve yerel arka plan penceresidir. Tepe ve notch koordinatları tek tek değiştirilir. Full profilde ikinci geçiş yapılır. Gaussian ve Butterworth ayrı dallardır. Dengeli aday için precision ≥ 0.90, temiz ortalama SSIM ≥ 0.99 ve bozulan çift oranı ≤ %5 gerekir. Uygun adaylar PSNR, F1 ve süre sırasıyla değerlendirilir. Pareto tablosu bütün adayları ölçülen hedefler üzerinden karşılaştırır.
+The first coordinates are alpha and the local background window. Peak and notch coordinates are changed one at a time. The full profile makes a second pass. Gaussian and Butterworth are separate branches. A balanced candidate needs precision ≥ 0.90, clean mean SSIM ≥ 0.99 and a degraded-pair rate ≤ 5%. Eligible candidates are ranked by PSNR, F1 and time, in that order. The Pareto table compares all candidates on the measured objectives.
 
-## Ölçümler
+## Measurements
 
-- Frekans doğruluğu kapsamı single, multi, color ve off-bin modelleridir. Bu kapsam, önceki üç modelli tespit benchmark’ından farklıdır.
-- Nokta frekansı etiketi bulunan örneklerde oracle kullanan üç klasik notch ayrı raporlanır. Aynı örnek alt kümesi üzerindeki kör sonuçlar point_model_comparison.csv dosyasındadır.
-- SSIM ve PSNR bilinen temiz çiftlerle hesaplanır. Fourier süre benchmark’ında sıcak çalıştırmadan sonra medyan ve dağılım alınır.
-- MoireProjectionRemaining rekonstrüksiyon kalıntısının gözlenen sentetik kalıntı doğrultusundaki katsayısıdır. Kenar ve krominans hata metrikleri doğal yapı kaybını takip eder.
-- Dataset V2'nin validation ve test split’lerinde sırasıyla iki ve üç bağımsız kaynak bulunur. Sonuçlar pilot niteliktedir.
+- The frequency-accuracy scope covers the single, multi, color and off-bin models. This scope differs from the earlier three-model detection benchmark.
+- For samples with a point-frequency label, the three classical notches that use the oracle are reported separately. The blind results on the same sample subset are in point_model_comparison.csv.
+- SSIM and PSNR are computed against known clean pairs. In the Fourier timing benchmark, the median and spread are taken after a warm run.
+- MoireProjectionRemaining is the coefficient of the reconstruction residual along the observed synthetic residual. Edge and chrominance error metrics track the loss of natural structure.
+- The validation and test splits of Dataset V2 contain two and three independent sources respectively. The results are a pilot.
 
-## Çalışma belleği ve süre
+## Working memory and time
 
-Dilimli MATLAB median yolu tam komşuluk dizisinin tüm görüntüde eşzamanlı ayrılmasını engeller. İsteğe bağlı Apple Silicon MEX bileşeni sıralı spektral örneklerden bir sıra indeksi çıkarır ve periyodik komşuluğun sıra histogramını pencere kaydıkça günceller. Medyan, histogramdaki orta sıra istatistiğidir. Bileşen, aynı spektrum ve pencere boyutu için MATLAB ve referans hesapla bit düzeyinde eşleşecek şekilde test edildi. Platforma uygun MEX bulunmuyorsa sınırlı arabellekli MATLAB yolu kullanılır. Kendi MATLAB kurulumuna göre derlemek için build_spectral_median_mex çağrısı kullanılabilir.
+The sliced MATLAB median path avoids allocating the full neighbourhood array for the whole image at once. The optional Apple Silicon MEX component derives a rank index from the sorted spectral samples and updates the rank histogram of the periodic neighbourhood as the window slides. The median is the middle order statistic of the histogram. The component was tested to match MATLAB and the reference computation bit for bit for the same spectrum and window size. If no suitable MEX exists for the platform, the bounded-buffer MATLAB path is used. To compile it for your own MATLAB installation, call build_spectral_median_mex.
 
-Fourier ters dönüşüm toleransı, FFT doğruluğu, medyan eşdeğerliği ve restorasyon süresi ayrı ölçümlerdir. Sonuç tablolarındaki RAM değerleri geçici diziler için tahmindir. MATLAB sürecinin toplam resident bellek tüketimi ölçülmemiştir.
+The Fourier inverse-transform tolerance, FFT accuracy, median equivalence and restoration time are separate measurements. The RAM values in the result tables are estimates for temporary arrays. The total resident memory of the MATLAB process was not measured.
 
-## Paralel yürütme
+## Parallel execution
 
-prepare_classical_experiment, yöntemler ve veri imzasını bir MAT dosyasına yazar. run_classical_experiment_worker yalnızca atanan görüntü kimliklerini işleyip atomik checkpoint yazar. Tüm işçiler döndükten sonra run_classical_pipeline saklanan ölçümleri birleştirir. Aynı görüntü kimliğini eşzamanlı çalıştıran işçileri aynı koşu dizinine yönlendirmeyin.
+prepare_classical_experiment writes the methods and the data signature to a MAT file. run_classical_experiment_worker processes only the assigned image IDs and writes an atomic checkpoint. After all workers return, run_classical_pipeline merges the stored measurements. Do not point workers that run the same image ID concurrently at the same run directory.

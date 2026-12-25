@@ -21,13 +21,13 @@ def code(source):
 
 
 md("""
-# MoireLab · FHDMi Real V1 ve Colab CUDA
+# MoireLab · FHDMi Real V1 and Colab CUDA
 
-Numaralı hücreleri sırayla çalıştır. CUDA testleri gerçek Colab GPU'da çalışır. Eğitim ve değerlendirme hücrelerinin seçim bayrakları başlangıçta kapalıdır. Pilot validation sonuçları, resmi FHDMi test ölçümü olarak kullanılmaz.
+Run the numbered cells in order. The CUDA tests run on a real Colab GPU. The selection flags of the training and evaluation cells are off at the start. Pilot validation results are not used as an official FHDMi test measurement.
 
-Dört arşivi, SHA256SUMS.txt, export_manifest.csv ve requirements_colab.txt dosyalarını My Drive → MoireLab → packages dizinine yükle. Notebook'u Colab'da aç. GPU ataması ve sürümler için [Colab runtime belgeleri](https://research.google.com/colaboratory/runtime-version-faq.html).
+Upload the four archives, SHA256SUMS.txt, export_manifest.csv and requirements_colab.txt to My Drive → MoireLab → packages. Open the notebook in Colab. For GPU assignment and versions see the [Colab runtime documentation](https://research.google.com/colaboratory/runtime-version-faq.html).
 """)
-md("## 1. GPU ve VRAM")
+md("## 1. GPU and VRAM")
 code(r'''
 from pathlib import Path
 import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile
@@ -35,14 +35,14 @@ from datetime import datetime, timezone
 import torch
 
 if not torch.cuda.is_available():
-    raise RuntimeError("Colab çalışma zamanı türünde GPU seç ve bu hücreyi tekrar çalıştır.")
+    raise RuntimeError("Choose a GPU in the Colab runtime type and run this cell again.")
 gpu = torch.cuda.get_device_properties(0)
 print(f"{gpu.name} | VRAM {gpu.total_memory / 2**30:.2f} GiB | PyTorch {torch.__version__} | CUDA {torch.version.cuda}")
 print("Python", sys.version.split()[0])
 torch.backends.cuda.matmul.allow_tf32 = False
 torch.backends.cudnn.allow_tf32 = False
 ''')
-md("## 2. Kalıcı Drive dizini")
+md("## 2. Persistent Drive directory")
 code(r'''
 from google.colab import drive
 drive.mount("/content/drive")
@@ -55,7 +55,7 @@ LOCAL_ARCHIVES = Path("/content/.moirelab_archives")
 ROOT.mkdir(exist_ok=True)
 LOCAL_ARCHIVES.mkdir(exist_ok=True)
 ''')
-md("## 3. Disk alanı ve arşiv envanteri")
+md("## 3. Disk space and archive inventory")
 code(r'''
 import csv
 
@@ -68,17 +68,17 @@ ARCHIVES = {
 with (PACKAGES / "export_manifest.csv").open() as handle:
     manifest = {row["File"]: row for row in csv.DictReader(handle)}
 if set(manifest) != set(ARCHIVES):
-    raise ValueError("Beklenen dört arşiv manifestte bulunmalı.")
+    raise ValueError("The manifest must contain the four expected archives.")
 pending = [name for name in ARCHIVES if not (ROOT / f".verified_{ARCHIVES[name]}.json").exists()]
 required = sum(int(manifest[name]["UnpackedBytes"]) for name in pending)
 required += sum(int(manifest[name]["ArchiveBytes"]) for name in pending if not (LOCAL_ARCHIVES / name).exists())
 required += 2**30
 free = shutil.disk_usage("/content").free
-print(f"Gerekli {required/2**30:.2f} GiB | Boş {free/2**30:.2f} GiB")
+print(f"Required {required/2**30:.2f} GiB | Free {free/2**30:.2f} GiB")
 if required > free:
-    raise RuntimeError("Yerel Colab diskinde yeterli alan yok.")
+    raise RuntimeError("Not enough space on the local Colab disk.")
 ''')
-md("## 4. Bağımlılıklar. Hazır CUDA PyTorch korunur")
+md("## 4. Dependencies. The preinstalled CUDA PyTorch is kept")
 code(r'''
 import torchvision
 from torchvision.transforms.functional import to_tensor
@@ -90,10 +90,10 @@ probe = subprocess.check_output([sys.executable, "-c",
     "import torch, torchvision; print(torch.__version__, torchvision.__version__, torch.cuda.is_available())"],
     text=True).strip().split()
 if probe[:2] != list(before) or probe[-1] != "True":
-    raise RuntimeError("CUDA PyTorch/Torchvision kurulumu değişti veya CUDA erişimi kayboldu.")
+    raise RuntimeError("The CUDA PyTorch/Torchvision install changed or CUDA access was lost.")
 print("PyTorch / torchvision CUDA:", " ".join(probe))
 ''')
-md("## 5. Drive’dan yerel kopya ve SHA-256 doğrulaması")
+md("## 5. Local copy from Drive and SHA-256 verification")
 code(r'''
 def digest(path):
     with open(path, "rb") as handle:
@@ -102,15 +102,15 @@ def digest(path):
 checksums = dict(reversed(line.split(maxsplit=1)) for line in
                  (PACKAGES / "SHA256SUMS.txt").read_text().splitlines() if line.strip())
 if set(checksums) != set(ARCHIVES):
-    raise ValueError("SHA256SUMS.txt dört arşivi içermeli.")
+    raise ValueError("SHA256SUMS.txt must list the four archives.")
 for name, kind in ARCHIVES.items():
     if len(checksums[name]) != 64 or manifest[name]["SHA256"] != checksums[name]:
-        raise ValueError(f"SHA manifesti uyuşmuyor: {name}")
+        raise ValueError(f"SHA manifest mismatch: {name}")
     marker = ROOT / f".verified_{kind}.json"
     if marker.exists():
         if json.loads(marker.read_text())["sha256"] != checksums[name]:
-            raise ValueError(f"Bu Colab çalışma dizini başka bir arşiv sürümü içeriyor: {name}")
-        print("Önceden doğrulandı", name)
+            raise ValueError(f"This Colab working directory contains another archive version: {name}")
+        print("Already verified", name)
         continue
     local = LOCAL_ARCHIVES / name
     if not local.exists() or digest(local) != checksums[name]:
@@ -118,11 +118,11 @@ for name, kind in ARCHIVES.items():
         shutil.copyfile(PACKAGES / name, temporary)
         if digest(temporary) != checksums[name]:
             temporary.unlink()
-            raise ValueError(f"Arşiv checksum uyuşmazlığı: {name}")
+            raise ValueError(f"Archive checksum mismatch: {name}")
         temporary.replace(local)
-    print("SHA-256 doğrulandı", name)
+    print("SHA-256 verified", name)
 ''')
-md("## 6. Arşivleri yerel /content/MoireLab dizinine çıkar")
+md("## 6. Extract the archives to the local /content/MoireLab directory")
 code(r'''
 from pathlib import PurePosixPath
 
@@ -141,13 +141,13 @@ for name, kind in ARCHIVES.items():
         with tarfile.open(local, "r:gz") as archive:
             members = archive.getmembers()
             if len(members) != int(manifest[name]["Members"]):
-                raise ValueError(f"Üye sayısı uyuşmuyor: {name}")
+                raise ValueError(f"Member count mismatch: {name}")
             seen = set()
             for member in members:
                 member_path = PurePosixPath(member.name)
                 if (not member.isfile() or member_path.is_absolute() or ".." in member_path.parts
                     or not member_path.parts or member_path in seen):
-                    raise ValueError(f"Güvensiz veya tekrarlı arşiv girdisi: {member.name}")
+                    raise ValueError(f"Unsafe or duplicate archive entry: {member.name}")
                 seen.add(member_path)
             archive.extractall(staging, members=members, filter="data")
         for member in sorted(seen):
@@ -156,7 +156,7 @@ for name, kind in ARCHIVES.items():
             source.replace(destination)
         write_json(marker, {"sha256": checksums[name], "members": len(seen)})
     local.unlink()
-    print("Çıkarıldı", name)
+    print("Extracted", name)
 
 os.chdir(ROOT)
 sys.path.insert(0, str(ROOT / "python"))
@@ -168,7 +168,7 @@ PRE = ROOT / "pretrained"
 def run(args):
     subprocess.run([PYTHON, *map(str, args)], cwd=ROOT, env=ENV, check=True)
 ''')
-md("## 7. Veri seti bütünlüğü ve loader")
+md("## 7. Dataset integrity and loader")
 code(r'''
 from dataset import MoireDataset, validate_source_splits
 import pandas as pd
@@ -180,23 +180,23 @@ for dataset in (REAL, ROOT / "data/synthetic_v3"):
         print(dataset.name, split, counts, tuple(sample["corrupted"].shape))
 display(pd.read_csv(REAL / "dataset_summary.csv"))
 ''')
-md("## 8. CUDA model, loader, metrik ve save/resume testleri")
+md("## 8. CUDA model, loader, metric and save/resume tests")
 code(r'''
 run(["-m", "pytest", "-q", "-p", "no:cacheprovider", "python/tests/test_colab_cuda.py",
      "-k", "not fft_ifft_and_gradient"])
 ''')
-md("## 9. Custom FFT, IFFT ve gradient sayısal testleri")
+md("## 9. Custom FFT, IFFT and gradient numerical tests")
 code(r'''
 run(["-m", "pytest", "-q", "-p", "no:cacheprovider", "python/tests/test_colab_cuda.py",
      "-k", "fft_ifft_and_gradient"])
 ''')
-md("## 10. Pretrained checkpoint doğrulaması")
+md("## 10. Pretrained checkpoint verification")
 code(r'''
 from colab_workflow import verify_pretrained
 
 display(verify_pretrained(PRE)[["File", "Model", "Role", "Epoch", "ValidationPSNR", "ValidationSSIM", "SHA256"]])
 ''')
-md("## 11. Batch 1/2/4/8 CUDA bellek pilotu")
+md("## 11. Batch 1/2/4/8 CUDA memory pilot")
 code(r'''
 def tag():
     return datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
@@ -208,11 +208,11 @@ display(memory)
 ok = memory[(memory.status == "ok") & (memory.peak_reserved_bytes <= .8 * memory.device_total_bytes)]
 supported = [int(size) for size, rows in ok.groupby("batch_size") if rows.model.nunique() == 3]
 if not supported:
-    raise RuntimeError("Üç model için VRAM payı bırakan ortak batch bulunmadı.")
+    raise RuntimeError("No shared batch size leaves VRAM headroom for all three models.")
 BATCH = max(supported)
 EPOCHS = 20
 PATIENCE = 7
-print(f"Önerilen ortak batch {BATCH}. BATCH, EPOCHS ve PATIENCE düzenlenebilir.")
+print(f"Suggested shared batch {BATCH}. BATCH, EPOCHS and PATIENCE can be edited.")
 ''')
 md("## 12. Experiment A · Synthetic-to-Real zero-shot")
 code(r'''
@@ -223,7 +223,7 @@ if RUN_ZERO_SHOT:
          "--batch-size", BATCH, "--output", directory, "--device", "cuda"])
     display(pd.read_csv(directory / "model_summary.csv"))
 ''')
-md("## 13. CLI yardımcıları ve bir epoch CUDA smoke training")
+md("## 13. CLI helpers and a one-epoch CUDA smoke training")
 code(r'''
 REGISTRY = RUNS / "colab_runs.json"
 
@@ -242,7 +242,7 @@ def locate(job, name):
     model = json.loads((job / "command.json").read_text())[2]
     runs = list((job / model).iterdir())
     if len(runs) != 1:
-        raise ValueError(f"Beklenen tek koşu klasörü: {job / model}")
+        raise ValueError(f"Expected a single run folder: {job / model}")
     return runs[0] / "checkpoints" / name
 
 def best(label, trained=False):
@@ -262,7 +262,7 @@ def train_cli(label, model, lr, extra=(), root=REAL, epochs=None, batch=None):
             *map(str, extra)]
     write_json(job / "command.json", args)
     record(label, job, model)
-    print("Kalıcı koşu klasörü", job, flush=True)
+    print("Persistent run folder", job, flush=True)
     run(args)
     return best(label)
 
@@ -285,19 +285,19 @@ RUN_CUDA_SMOKE_TRAIN = False
 if RUN_CUDA_SMOKE_TRAIN:
     train_cli("Smoke_M1", "m1", 3e-4, root=make_smoke_subset(), epochs=1, batch=2)
 ''')
-md("### Experiment B1 · M1 real-only. Rastgele başlangıç")
+md("### Experiment B1 · M1 real-only. Random initialisation")
 code(r'''
 RUN_B_M1 = False
 if RUN_B_M1:
     train_cli("B_M1_real", "m1", 3e-4)
 ''')
-md("### Experiment B2 · M2 real-only. Rastgele başlangıç")
+md("### Experiment B2 · M2 real-only. Random initialisation")
 code(r'''
 RUN_B_M2 = False
 if RUN_B_M2:
     train_cli("B_M2_real", "m2", 3e-4)
 ''')
-md("### Experiment B3 · Real-only M3 V2. B2 Fourier dalı dondurulur ve spatial dal sıfırdan başlar")
+md("### Experiment B3 · Real-only M3 V2. The B2 Fourier branch is frozen and the spatial branch starts from scratch")
 code(r'''
 RUN_B_M3 = False
 if RUN_B_M3:
@@ -308,19 +308,19 @@ if RUN_B_M3:
     ))
 ''')
 md("## 14. Experiment C · Synthetic-to-Real fine-tuning")
-md("### C1 · Sentetik M1 ağırlıklarından")
+md("### C1 · From synthetic M1 weights")
 code(r'''
 RUN_C_M1 = False
 if RUN_C_M1:
     train_cli("C_M1_finetune", "m1", 1e-4, ("--init-checkpoint", PRE / "m1_best.pt"))
 ''')
-md("### C2 · Sentetik M2 ağırlıklarından")
+md("### C2 · From synthetic M2 weights")
 code(r'''
 RUN_C_M2 = False
 if RUN_C_M2:
     train_cli("C_M2_finetune", "m2", 1e-4, ("--init-checkpoint", PRE / "m2_best.pt"))
 ''')
-md("### C3 · Sentetik M3 V2 ağırlıklarından. Fourier dalı dondurulur. Sabit öğretmen C2 veya B2")
+md("### C3 · From synthetic M3 V2 weights. The Fourier branch is frozen. Fixed teacher C2 or B2")
 code(r'''
 TEACHER_LABEL = "C_M2_finetune"
 RUN_C_M3_FROZEN = False
@@ -332,7 +332,7 @@ if RUN_C_M3_FROZEN:
         "--correction-weight", .05,
     ))
 ''')
-md("### C4 · M3 V2 joint. Fourier ve spatial dal için ayrı LR. Başlangıç varsayılanı sentetik M3")
+md("### C4 · M3 V2 joint. Separate LR for the Fourier and spatial branches. Default initialisation is synthetic M3")
 code(r'''
 JOINT_INIT = PRE / "m3_v2_best.pt"  # veya best("C_M3_frozen")
 FOURIER_LR, SPATIAL_LR = 1e-5, 5e-5
@@ -346,9 +346,9 @@ if RUN_C_M3_JOINT:
     ))
 ''')
 md("""
-## 15. Drive checkpoint’inden tam devam
+## 15. Full resume from the Drive checkpoint
 
-Eğitim komutu ve son tamamlanan epoch'un resume snapshot'ı Drive'da. En son snapshot okunamazsa doğrulanmış önceki epoch kopyası kullanılır. Yeni runtime'da önce setup ve doğrulama hücrelerini çalıştır. Eğitim bütçesi ve cihaz tipi snapshot ile eşleşmeli.
+The training command and the resume snapshot of the last completed epoch are on Drive. If the latest snapshot cannot be read, the verified copy of the previous epoch is used. In a new runtime, run the setup and verification cells first. The training budget and device type must match the snapshot.
 """)
 code(r'''
 RESUME_LABEL = "C_M3_frozen"
@@ -359,11 +359,11 @@ if RUN_RESUME:
     run([*args, "--resume-state", locate(job, "resume.pt")])
 ''')
 md("""
-## 16. Experiment D · Resmi FHDMi test hazır olduğunda
+## 16. Experiment D · When the official FHDMi test is available
 
-Yerel pilot bölümlerinde D çalışmaz. Resmi test kökü ve kaynak belgesi hazır olduğunda official_marker.json içine dataset=FHDMi, split=test, official_source ve doğrulanmış dataset_sha256 alanlarını yaz. dataset_fingerprint(MoireDataset(OFFICIAL_ROOT, split="test")) doğrulanmış payload için hash hesaplar. Model yollarını önceden seçilen validation checkpoint'lerine ayarla.
+D does not run on the local pilot splits. When the official test root and its source document are available, write the fields dataset=FHDMi, split=test, official_source and the verified dataset_sha256 into official_marker.json. dataset_fingerprint(MoireDataset(OFFICIAL_ROOT, split="test")) computes the hash for the verified payload. Point the model paths at the validation checkpoints chosen in advance.
 
-Klasik sonuçlar isteğe bağlıdır. Fast V1 ve Global V6 için id, model, input_psnr, input_ssim, input_mse, output_psnr, output_ssim, output_mse sütunlarıyla aynı resmi örnekleri değerlendiren bir CSV gerekir. Eşlik eden protokol kaydı, aynı dataset_sha256 ile Python colab_workflow.METRIC_PROTOCOL değerini içerir. Hazır klasik FHDMi pilot CSV'leri bu resmi teste otomatik eklenmez.
+Classical results are optional. They need a CSV that evaluates the same official samples for Fast V1 and Global V6 with the columns id, model, input_psnr, input_ssim, input_mse, output_psnr, output_ssim, output_mse. The accompanying protocol record contains Python's colab_workflow.METRIC_PROTOCOL value with the same dataset_sha256. The existing classical FHDMi pilot CSVs are not added to this official test automatically.
 """)
 code(r'''
 OFFICIAL_ROOT = ROOT / "data/fhdmi_official"
@@ -379,11 +379,11 @@ if RUN_OFFICIAL_TEST:
             "--m3-v2", best("C_M3_frozen")]
     if CLASSICAL_CSV is not None or CLASSICAL_PROTOCOL is not None:
         if CLASSICAL_CSV is None or CLASSICAL_PROTOCOL is None:
-            raise ValueError("Klasik CSV ve protokol dosyası birlikte gerekli.")
+            raise ValueError("The classical CSV and the protocol file are required together.")
         args += ["--classical-csv", CLASSICAL_CSV, "--classical-protocol", CLASSICAL_PROTOCOL]
     run(args)
 ''')
-md("## 17. Drive’da kalıcı çalışma özeti")
+md("## 17. Persistent run summary on Drive")
 code(r'''
 recorded = registry()
 display(pd.DataFrame.from_dict(recorded, orient="index") if recorded else pd.DataFrame())
@@ -391,7 +391,7 @@ write_json(RUNS / "notebook_session.json", {
     "gpu": gpu.name, "vram_bytes": gpu.total_memory, "torch": torch.__version__,
     "cuda": torch.version.cuda, "dtype": "float32", "runs": recorded,
 })
-print("Kalıcı çalışma dizini", RUNS)
+print("Persistent working directory", RUNS)
 ''')
 
 notebook = {

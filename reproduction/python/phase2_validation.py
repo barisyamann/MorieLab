@@ -93,11 +93,11 @@ def source_analysis(frame, output):
         axis.legend()
     save_plot(figure, output / "source_gain_distribution.png")
     psnr, ssim = tuple(intervals.itertuples())
-    write_report(output / "statistical_analysis.md", "Kaynak bazlı eşleştirilmiş analiz", [
-        "240 validation çifti, 24 çift içeren 10 bağımsız kaynağa ait. Aynı kaynağa ait çiftler blok halinde 10.000 kez yeniden örneklendi. %95 yüzdelik aralıklar ve 1.024 işaret düzeninden iki yönlü eşleştirilmiş işaret-değiştirme p değerleri raporlandı. İkinci yöntem kaynak farklarının sıfır etrafında işaret değişimine uygun olduğunu varsayar.",
-        f"PSNR farkı {psnr.mean:+.6f} dB, %95 GA [{psnr.ci_2_5:+.6f}, {psnr.ci_97_5:+.6f}], p={psnr.paired_sign_flip_p:.5f}. SSIM farkı {ssim.mean:+.6f}, %95 GA [{ssim.ci_2_5:+.6f}, {ssim.ci_97_5:+.6f}], p={ssim.paired_sign_flip_p:.5f}.",
-        f"Ortalama PSNR kazancı {(result.psnr_gain_db > 0).sum()}/10 kaynakta pozitif. En düşük kaynak kazancı {result.psnr_gain_db.min():+.4f} dB, en yüksek {result.psnr_gain_db.max():+.4f} dB.",
-        "Bunlar daha önce model ve ayar seçimine katılan validation kaynaklarıdır. Yalnızca 10 bağımsız kaynak kullanıldığı için aralık ve p değerleri keşif niteliğindedir.",
+    write_report(output / "statistical_analysis.md", "Source-level paired analysis", [
+        "The 240 validation pairs belong to 10 independent sources of 24 pairs each. Pairs from the same source were resampled as blocks 10,000 times. 95% percentile intervals and two-sided paired sign-flip p-values over 1,024 sign patterns are reported. The second method assumes that the source differences are consistent with sign changes around zero.",
+        f"PSNR difference {psnr.mean:+.6f} dB, 95% CI [{psnr.ci_2_5:+.6f}, {psnr.ci_97_5:+.6f}], p={psnr.paired_sign_flip_p:.5f}. SSIM difference {ssim.mean:+.6f}, 95% CI [{ssim.ci_2_5:+.6f}, {ssim.ci_97_5:+.6f}], p={ssim.paired_sign_flip_p:.5f}.",
+        f"The mean PSNR gain is positive on {(result.psnr_gain_db > 0).sum()}/10 sources. Lowest source gain {result.psnr_gain_db.min():+.4f} dB, highest {result.psnr_gain_db.max():+.4f} dB.",
+        "These are validation sources that were already used for model and setting selection. Since only 10 independent sources are used, the intervals and p-values are exploratory.",
     ])
     return result, intervals
 
@@ -178,12 +178,12 @@ def run_validation(paths, device, output):
         axis.legend(fontsize=7)
     save_plot(figure, output / "gate_residual_relationship.png")
     failure_panels(paths, failures, device, output)
-    write_report(output / "remaining_failure_report.md", "Moaré alt grupları ve kalan hatalar", [
-        f"Optimize frozen checkpoint {len(failures)} görüntüde M2'nin 0,1 dB'den fazla gerisinde. {int((failures.m2_psnr >= quartile).sum())} tanesi M2 PSNR sıralamasının en yüksek çeyreğinde. Tür dağılımı " + ", ".join(f"{key} {value}" for key, value in by_type.items()) + ".",
-        f"Başarısız örneklerde ortalama M2 PSNR {failures.m2_psnr.mean():.3f} dB ve ortalama hibrit fark {failures.hybrid_gain_over_m2.mean():+.3f} dB. Kırpılmış MSE'nin artıp artmadığı ve düzeltme büyüklüğü CSV'de her örnek için verildi. Panellerde giriş, referans, iki model ve ortak ölçekli hata haritaları yer alıyor.",
-        f"Gerileyen örneklerde uygulanan düzeltmenin ortalama karesi {failures.correction_energy.mean():.8f}. M2 kalan hatasıyla hizalanmadan elde edilen iki kat iç çarpım {failures.correction_alignment.mean():.8f}. İki terimin farkı gerçekleşen MSE artışını verir. Kanal-piksel değerlerinin ortalama %{100*failures.worsened_pixel_fraction.mean():.2f} kadarı temiz referanstan uzaklaştı.",
-        f"Optimize V2 için kanal ortalamalı gate ile piksel düzeyindeki giriş hatasının ortalama Pearson korelasyonu {new.gate_input_error_correlation.mean():+.4f}. M2'nin kalan mutlak restorasyon hatası ile korelasyon {new.gate_fourier_error_correlation.mean():+.4f}. Gate ortalaması ile görüntü düzeyindeki PSNR kazancı korelasyonu {new.gate_mean.corr(new.hybrid_gain_over_m2):+.4f}. Joint modelin Fourier dalı değiştiğinden onun Fourier hatası M2 hatası olarak gruplanmadı.",
-        "Korelasyon ve paneller, düzeltmenin nerede etkili olduğunu gösteren gözlemlerdir. Gate değeri tek başına hata olasılığı veya kalibre edilmiş güven skoru olarak kullanılmadı.",
+    write_report(output / "remaining_failure_report.md", "Moiré subgroups and remaining failures", [
+        f"The optimised frozen checkpoint is more than 0.1 dB behind M2 on {len(failures)} images. {int((failures.m2_psnr >= quartile).sum())} of them are in the top quartile of the M2 PSNR ranking. Type distribution: " + ", ".join(f"{key} {value}" for key, value in by_type.items()) + ".",
+        f"On the failing samples, the mean M2 PSNR is {failures.m2_psnr.mean():.3f} dB and the mean hybrid difference {failures.hybrid_gain_over_m2.mean():+.3f} dB. Whether the clipped MSE increased, and the size of the correction, are given per sample in the CSV. The panels show the input, the reference, both models and error maps on a shared scale.",
+        f"On the regressing samples, the mean square of the applied correction is {failures.correction_energy.mean():.8f}. Twice the inner product with the remaining M2 error, without alignment, is {failures.correction_alignment.mean():.8f}. The difference of the two terms gives the realised MSE increase. On average {100*failures.worsened_pixel_fraction.mean():.2f}% of channel-pixel values moved away from the clean reference.",
+        f"For the optimised V2, the mean Pearson correlation between the channel-averaged gate and the pixel-level input error is {new.gate_input_error_correlation.mean():+.4f}. Correlation with M2's remaining absolute restoration error: {new.gate_fourier_error_correlation.mean():+.4f}. Correlation between the gate mean and the image-level PSNR gain: {new.gate_mean.corr(new.hybrid_gain_over_m2):+.4f}. Since the joint model's Fourier branch changes, its Fourier error was not grouped as M2 error.",
+        "The correlations and panels are observations showing where the correction is effective. The gate value on its own was not used as an error probability or a calibrated confidence score.",
     ])
     source_analysis(frame, output)
     return frame

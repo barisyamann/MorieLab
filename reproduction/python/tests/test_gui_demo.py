@@ -13,7 +13,7 @@ def test_gui_backend_runs_on_a_sample():
     out = b.run({"sample": name, "classical": ["full_dc"],
                  "models": ["test_random_cnn", "test_random_hybrid"]})
     titles = [c["title"] for c in out["cards"]]
-    assert titles[0].startswith("Giriş") and titles[-1].startswith("Referans")
+    assert titles[0].startswith("Input") and titles[-1].startswith("Reference")
     assert all(c["img"].startswith("data:image/png;base64,") for c in out["cards"])
     classical = out["cards"][1]
     assert classical["psnr"] > out["cards"][0]["psnr"]          # Full DC improves this sample

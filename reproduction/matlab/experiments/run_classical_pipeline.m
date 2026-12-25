@@ -26,20 +26,20 @@ end
 
 function write_report(folder,V,S,profile,optimization)
 file = fopen(fullfile(folder,'final_classical_report.md'),'w');
-fprintf(file,'# Klasik Moiré restorasyonu\n\nProfil %s. Dataset V2 pilot değerlendirmesi.\n\n',profile);
-fprintf(file,'PSNR durum eşiği 0.001 dB. Frekans eşleştirmesi iki bin toleranslı, bire bir, kanal başına eşlenik çift bazında.\n\n');
-if strlength(optimization)>0, fprintf(file,'Validation optimizasyonu `%s`.\n\n',optimization); end
+fprintf(file,'# Classical moiré restoration\n\nProfile %s. Dataset V2 pilot evaluation.\n\n',profile);
+fprintf(file,'PSNR status threshold 0.001 dB. Frequency matching uses a two-bin tolerance, one to one, per channel and per conjugate pair.\n\n');
+if strlength(optimization)>0, fprintf(file,'Validation optimisation `%s`.\n\n',optimization); end
 print_split(file,V,'Validation');
-if ~isempty(S), print_split(file,S,'Sabit konfigürasyonla test'); end
-fprintf(file,'\nOracle filtreleri yalnızca single, multi, color ve off-bin modellerinde gerçek frekans merkezlerini kullanır. Eş örneklerdeki karşılaştırma point_model_comparison.csv dosyasındadır.\n');
-fprintf(file,'\nDairesel nokta maskesiyle eliptik bölge maskesinin karşılaştırması bölge yolunu da değiştirir. Point support deneyi eliptik aile içinde bölge desteğini izole eder.\n');
-fprintf(file,'\nDoğal görüntü bağımsızlığı kaynak düzeyindedir. Sentetik bozunum varyantları bağımsız kaynaklar değildir. Yerel yöntemlerde global nokta tespit metriği yoktur. Çalışma belleği sütunu saklanan ayrıntı yapısının bayt sayısıdır.\n');
+if ~isempty(S), print_split(file,S,'Test with fixed configuration'); end
+fprintf(file,'\nThe oracle filters use the true frequency centres only for the single, multi, color and off-bin models. The comparison on matched samples is in point_model_comparison.csv.\n');
+fprintf(file,'\nComparing the circular point mask with the elliptical region mask also changes the region path. The point support experiment isolates region support within the elliptical family.\n');
+fprintf(file,'\nNatural-image independence is at source level. Synthetic degradation variants are not independent sources. Local methods have no global point-detection metric. The working-memory column is the byte count of the stored detail structure.\n');
 fclose(file);
 end
 
 function print_split(file,T,label)
 fprintf(file,'## %s\n\n',label);
-fprintf(file,'| Yöntem | N | Kaynak | ΔPSNR dB | ΔSSIM | Bozulan %% | Precision | Recall | F1 | Medyan ms |\n');
+fprintf(file,'| Method | N | Sources | ΔPSNR dB | ΔSSIM | Degraded %% | Precision | Recall | F1 | Median ms |\n');
 fprintf(file,'|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n');
 for k = 1:height(T)
     fprintf(file,'| %s | %d | %d | %.3f | %.4f | %.2f | %.3f | %.3f | %.3f | %.2f |\n', ...

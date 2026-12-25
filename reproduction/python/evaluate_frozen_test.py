@@ -81,19 +81,19 @@ def main():
         f"| {row.model} | {row.psnr:.4f} | {row.ssim:.5f} | {row.mae:.6f} | {row.mse:.7f} |"
         for row in summary.itertuples()
     )
-    (args.output / "synthetic_test_report.md").write_text(f"""# Synthetic V3 bağımsız test değerlendirmesi
+    (args.output / "synthetic_test_report.md").write_text(f"""# Synthetic V3 independent test evaluation
 
-240 görüntü çifti, 10 bağımsız kaynak ve kaynak başına 24 bozulma. Çalıştırma cihazı `{metadata['device']}`. Bozuk giriş, dondurulmuş M2 ve seed 2026 M3 V2 aynı görüntülerde değerlendirildi. Checkpoint hash'leri ve mimari ayarlar dondurulmuş profillerle eşleşti. Model seçimi validation aşamasında tamamlanmıştı.
+240 image pairs, 10 independent sources and 24 degradations per source. Run device `{metadata['device']}`. The degraded input, the frozen M2 and the seed-2026 M3 V2 were evaluated on the same images. The checkpoint hashes and architecture settings matched the frozen profiles. Model selection had been completed at the validation stage.
 
-| Model | Ortalama PSNR (dB) | SSIM | MAE | MSE |
+| Model | Mean PSNR (dB) | SSIM | MAE | MSE |
 |---|---:|---:|---:|---:|
 {table}
 
-Hibritin M2'ye göre ortalama PSNR farkı **{psnr['mean']:+.4f} dB**. Kaynakları blok olarak yeniden örnekleyen 10.000 tekrarlı bootstrap %95 aralığı **[{psnr['ci_2_5']:+.4f}, {psnr['ci_97_5']:+.4f}] dB**. {int((source.psnr_gain_db > 0).sum())}/10 kaynakta ortalama fark pozitif. Aynı görüntüde M2'nin 0,1 dB'den fazla gerisinde kalan örnek sayısı **{int(hybrid.m2_degraded.sum())}/240**.
+The mean PSNR difference of the hybrid over M2 is **{psnr['mean']:+.4f} dB**. The 95% interval of a 10,000-repeat bootstrap that resamples sources as blocks is **[{psnr['ci_2_5']:+.4f}, {psnr['ci_97_5']:+.4f}] dB**. The mean difference is positive for {int((source.psnr_gain_db > 0).sum())}/10 sources. The number of samples where the hybrid falls more than 0.1 dB behind M2 on the same image is **{int(hybrid.m2_degraded.sum())}/240**.
 
-[Model özeti](model_summary.csv) · [Görüntü bazında veriler](per_image_metrics.csv) · [Moiré türleri](moire_type_summary.csv) · [Şiddet grupları](severity_summary.csv) · [Kaynak farkları](paired_source_comparison.csv) · [Güven aralıkları](bootstrap_confidence_intervals.csv) · [Dondurulmuş profil kaydı](frozen_profiles.json).
+[Model summary](model_summary.csv) · [Per-image data](per_image_metrics.csv) · [Moiré types](moire_type_summary.csv) · [Severity groups](severity_summary.csv) · [Source differences](paired_source_comparison.csv) · [Confidence intervals](bootstrap_confidence_intervals.csv) · [Frozen profile record](frozen_profiles.json).
 
-Bu ölçüm sentetik bozulmalar içindir. Gerçek kamera ve ekran çekimlerindeki performans ayrı veriyle ölçülmelidir.
+This measurement is for synthetic degradations. Performance on real camera and screen captures must be measured on separate data.
 """)
     if verified_checkpoints()[1] != provenance:
         raise ValueError("Frozen files changed during evaluation.")
