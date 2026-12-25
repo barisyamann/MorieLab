@@ -1,7 +1,7 @@
-"""Eğitim döngüsü ve canlı demo arayüzü uçtan uca çalışıyor mu?
+"""Do the training loop and the live demo interface work end to end?
 
-Eğitim testi sahte, çok küçük bir veri setiyle (prepare_tip2018.py'nin yazdığı biçimde shard'lar)
-birkaç adım çalışır: CNN, kaldığı yerden devam, hibrit + yardımcı kayıp + sıcak başlangıç, test ölçümü.
+The training test runs a few steps on a tiny fake dataset (shards in the format prepare_tip2018.py writes):
+CNN, resuming, hybrid + auxiliary loss + warm start, test evaluation.
 """
 import csv
 import json
@@ -40,7 +40,7 @@ def fake_tip(tmp_path_factory):
 
 
 def _cfg(root, out, **kw):
-    base = dict(data_root=str(root), local_cache=str(root / "yok"), out_dir=str(out), batch=2, iters=4,
+    base = dict(data_root=str(root), local_cache=str(root / "none"), out_dir=str(out), batch=2, iters=4,
                 eval_every=2, eval_n=2, warmup=1, workers=0, features=8, amp=False)
     base.update(kw)
     return Config(**base)
@@ -48,7 +48,7 @@ def _cfg(root, out, **kw):
 
 def test_training_cnn_resume_and_hybrid_warm_start(fake_tip, tmp_path):
     torch.set_num_threads(2)
-    # CNN: 2 adım, sonra kaldığı yerden 4'e
+    # CNN: 2 steps, then resume up to 4
     out = train(_cfg(fake_tip, tmp_path / "cnn", stop_at=2))
     assert json.loads((out / "config.json").read_text())["stop_at"] == 2
     assert torch.load(out / "last.pt", weights_only=False)["step"] == 2
@@ -56,7 +56,7 @@ def test_training_cnn_resume_and_hybrid_warm_start(fake_tip, tmp_path):
     st = torch.load(out / "last.pt", weights_only=False)
     assert st["step"] == 4 and len(st["history"]) == 2 and (out / "best_ema.pt").exists()
 
-    # hibrit aşama 1, sonra aşama 2 (sıcak başlangıç + denetimli maske)
+    # hybrid stage 1, then stage 2 (warm start + supervised mask)
     kw = dict(tex_depth=3, fourier_front=True)
     s1 = train(_cfg(fake_tip, tmp_path / "h1", **kw))
     s2 = train(_cfg(fake_tip, tmp_path / "h2", init_from=str(s1 / "best_ema.pt"), fourier_init_bias=-4.0,
@@ -74,15 +74,15 @@ def test_training_cnn_resume_and_hybrid_warm_start(fake_tip, tmp_path):
 def test_app_backend_runs_on_a_sample():
     import app
     if not (app.SAMPLE / "test" / "manifest.csv").exists():
-        pytest.skip("örnek veri yok")
+        pytest.skip("no sample data")
     b = app.Backend(random_weights=True)
     info = b.info()
     assert len(info["samples"]) == 24 and {m["hybrid"] for m in info["models"]} >= {True, False}
     name = info["samples"][0]["name"]
     out = b.run({"sample": name, "classical": ["full_dc"], "models": ["test_random_cnn", "test_random_hybrid"]})
     titles = [c["title"] for c in out["cards"]]
-    assert titles[0].startswith("Giriş") and titles[-1].startswith("Referans")
+    assert titles[0].startswith("Input") and titles[-1].startswith("Reference")
     assert all(c["img"].startswith("data:image/png;base64,") for c in out["cards"])
-    assert out["cards"][1]["psnr"] > out["cards"][0]["psnr"]      # klasik Full DC bu örneği iyileştirir
+    assert out["cards"][1]["psnr"] > out["cards"][0]["psnr"]      # classical Full DC improves this sample
     hybrid = next(s for s in out["stages"] if s["hybrid"])
-    assert len(hybrid["panels"]) == 5                               # spektrum, maske, maske sonrası, ton, çıktı
+    assert len(hybrid["panels"]) == 5                               # spectrum, mask, after mask, tone, output

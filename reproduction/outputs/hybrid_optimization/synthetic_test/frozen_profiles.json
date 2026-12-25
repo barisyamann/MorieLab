@@ -1,0 +1,16 @@
+{
+  "M2 Final": {
+    "profile": "outputs/hybrid_optimization/phase2/final/selected_lightweight_model.json",
+    "profile_sha256": "6ed8ddd97cf4789c84cb91fd79ec16590851f9c35a0c17bf29c3371e074f2bae",
+    "checkpoint": "outputs/deep_learning/m2/20261213_160926_280732/checkpoints/best.pt",
+    "sha256": "3fdc8eb4585575a0fa4606d0bb68c3e0008062e5976ae85ffa4e261650c9e775",
+    "epoch": 25
+  },
+  "M3 V2 Frozen": {
+    "profile": "outputs/hybrid_optimization/phase2/final/selected_hybrid_model.json",
+    "profile_sha256": "d356a4745cbee089d5a74f27a08288d04aadd5147f900110c960e59651abfc83",
+    "checkpoint": "outputs/hybrid_optimization/seed_experiments/seed_2026_pilot/20261213_190904_889824/m3_v2/20261213_190907_962120/checkpoints/best_trained.pt",
+    "sha256": "bc688fe0cfdc62d17e6ff3ba53193ee99d12babad41f28a7efa64d3406d869ba",
+    "epoch": 20
+  }
+}

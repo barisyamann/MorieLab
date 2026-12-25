@@ -1,5 +1,5 @@
 {
- "_note": "Yalnızca ölçülmüş değerler. Kaynaklar: results/hybrid_e4 (test_summary, band_test, fourier_ablation), results/classical (MSF_CRMD, test setinin her 10. görüntüsü), results/edge, results/efficiency.json; CNN E1, E2a, E3 ve ESDNet değerleri geliştirme deposundaki koşulardan (ESDNet: yayınlanmış ağırlıklar, bizim metrik kodumuzla).",
+ "_note": "Measured values only. Sources: results/hybrid_e4 (test_summary, band_test, fourier_ablation), results/classical (MSF_CRMD, every 10th image of the test set), results/edge, results/efficiency.json; the CNN E1, E2a, E3 and ESDNet values come from runs in the development repository (ESDNet: published weights, scored with our metric code).",
  "input_psnr": 19.648,
  "test_psnr": {
   "Input (no processing)": {

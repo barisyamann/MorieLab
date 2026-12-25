@@ -1,0 +1,82 @@
+{
+  "model_name": "m2",
+  "label": "M2",
+  "checkpoint_path": "outputs/deep_learning/m2/20261213_160926_280732/checkpoints/best.pt",
+  "checkpoint_sha256": "3fdc8eb4585575a0fa4606d0bb68c3e0008062e5976ae85ffa4e261650c9e775",
+  "architecture": {
+    "in_channels": 3,
+    "frequency_features": 16,
+    "frequency_initial_bias": -6.9,
+    "protect_dc_component": true,
+    "global_correction_gamma": null
+  },
+  "seed": 42,
+  "learning_rate": 0.0003,
+  "loss_weights": {
+    "pixel_weight": 1.0,
+    "frequency_weight": 0.0,
+    "identity_weight": 0.0
+  },
+  "best_epoch": 25,
+  "validation_split": "validation",
+  "dataset": "synthetic_v3",
+  "validation_psnr": 36.01286312916667,
+  "validation_ssim": 0.9436996795237065,
+  "degradation_rate": 0.0,
+  "parameter_count": 5523,
+  "runtime": [
+    {
+      "batch_size": 1,
+      "device": "mps",
+      "median_ms": 16.553603985812515,
+      "mean_ms": 16.51009035122115,
+      "p95_ms": 17.450825590640306,
+      "throughput_images_per_s": 60.569020443067174
+    },
+    {
+      "batch_size": 2,
+      "device": "mps",
+      "median_ms": 36.761187482625246,
+      "mean_ms": 37.12239412765484,
+      "p95_ms": 39.8706381150987,
+      "throughput_images_per_s": 53.875835516494135
+    },
+    {
+      "batch_size": 4,
+      "device": "mps",
+      "median_ms": 82.05968749825843,
+      "mean_ms": 83.46769165829755,
+      "p95_ms": 89.99644161376636,
+      "throughput_images_per_s": 47.92273418049364
+    }
+  ],
+  "clean_image_metrics": {
+    "mse": 1.02529e-05,
+    "mae": 0.0020608015,
+    "psnr": 54.8843952179,
+    "ssim": 0.9993552506,
+    "max_pixel_error": 0.0088081254,
+    "mean_correction": null,
+    "max_correction": null,
+    "r_mean_deviation": -2.39426e-05,
+    "g_mean_deviation": -2.00815e-05,
+    "b_mean_deviation": -1.15736e-05,
+    "mean_absolute_channel_bias": 1.87528e-05,
+    "clipping_ratio": 0.0067621868,
+    "exact_identity": 0.0,
+    "sources": 10.0,
+    "worst_pixel_error": 0.019560039
+  },
+  "test_evaluation_performed": false,
+  "runtime_interleaved_batch1": {
+    "batch_size": 1,
+    "device": "mps",
+    "warmup": 20,
+    "gamma": null,
+    "mean_ms": 23.5609799944,
+    "median_ms": 20.8195419982,
+    "p95_ms": 40.7165725657,
+    "std_ms": 9.8304603563,
+    "measurements": 100
+  }
+}

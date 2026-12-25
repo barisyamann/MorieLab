@@ -1,17 +1,17 @@
-"""Tam TIP2018 test setinde değerlendirme (raporun 6. bölümündeki sayılar).
+"""Evaluation on the full TIP2018 test set (the numbers in section 6 of the report).
 
-CNN / hibrit (GPU önerilir; TTA, bant metriği, hibritte Fourier ablasyonu):
-    python scripts/evaluate.py model --ckpt checkpoints/hybrid_e4.pt --data <shard klasörü> --out results/hybrid_e4
+CNN / hybrid (GPU recommended; TTA, band metric, Fourier ablation for the hybrid):
+    python scripts/evaluate.py model --ckpt checkpoints/hybrid_e4.pt --data <shard folder> --out results/hybrid_e4
 
-Klasik yöntem (MSF_CRMD, MATLAB):
-    python scripts/evaluate.py export --data <shard klasörü> --png tip_test_png      # girdileri PNG yap
-    (MATLAB)  main('tip2018', 'tip_test_png', 'outputs/classical')                   # her mod için çıktı
-    python scripts/evaluate.py classical --data <shard klasörü> --results outputs/classical --mode full_dc
+Classical method (MSF_CRMD, MATLAB), reported every-tenth-image subset:
+    python scripts/evaluate.py export --data <shard folder> --png tip_test_png_sub10 --stride 10
+    (MATLAB)  main('tip2018', 'tip_test_png_sub10', 'outputs/classical')             # one output per mode
+    python scripts/evaluate.py classical --data <shard folder> --results outputs/classical --mode full_dc --subset tip_test_png_sub10
 
-Kenar metrikleri (GMSD, GER, kenar F1; CPU, modeller TTA ile):
-    python scripts/evaluate.py edge --data <shard klasörü> --subset tip_test_png_sub10 \
-        --png "Klasik=outputs/classical/full_dc" --ckpt "CNN E1=checkpoints/cnn_e1.pt" \
-        --ckpt "Hibrit E4=checkpoints/hybrid_e4.pt" --out results/edge
+Edge metrics (GMSD, GER, edge F1; CPU, models with TTA):
+    python scripts/evaluate.py edge --data <shard folder> --subset tip_test_png_sub10 \
+        --png "Classical_FullDC=outputs/classical/full_dc" --ckpt "CNN_E1=checkpoints/cnn_e1.pt" \
+        --ckpt "Hybrid_E4=checkpoints/hybrid_e4.pt" --out results/edge
 """
 import argparse
 import csv
@@ -40,7 +40,7 @@ def edge(a):
     for k, n in enumerate(names):
         r = man[n]
         s, t = (np.array(v) for v in store.get(f"shard_{int(r['shard']):05d}", int(r["row"])))
-        imgs = {"Girdi": s}
+        imgs = {"Input": s}
         imgs.update({lab: np.array(Image.open(d / f"{n}.png").convert("RGB")) for lab, d in pngs.items()})
         imgs.update({lab: restore(m, s, tta=True) for lab, m in models})
         rows += [{"name": n, "method": lab, **E.edge_scores(im, t)} for lab, im in imgs.items()]
@@ -68,10 +68,11 @@ def main():
     m.add_argument("--data", required=True)
     m.add_argument("--out", required=True)
     m.add_argument("--no-tta", action="store_true")
-    m.add_argument("--limit", type=int, default=0, help=">0: yalnız ilk N test çifti (deneme için)")
+    m.add_argument("--limit", type=int, default=0, help=">0: only the first N test pairs (for a trial run)")
     x = sub.add_parser("export")
     x.add_argument("--data", required=True)
     x.add_argument("--png", required=True)
+    x.add_argument("--stride", type=int, default=1, help="export every Nth image in sorted name order (10 for the reported classical subset)")
     c = sub.add_parser("classical")
     c.add_argument("--data", required=True)
     c.add_argument("--results", required=True)
@@ -80,15 +81,15 @@ def main():
     e = sub.add_parser("edge")
     e.add_argument("--data", required=True)
     e.add_argument("--subset", required=True)
-    e.add_argument("--png", action="append", default=[], help="ETİKET=<ad>.png çıktılarının klasörü")
-    e.add_argument("--ckpt", action="append", default=[], help="ETİKET=checkpoint")
+    e.add_argument("--png", action="append", default=[], help="LABEL=folder of <name>.png outputs")
+    e.add_argument("--ckpt", action="append", default=[], help="LABEL=checkpoint")
     e.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_grad_enabled(False)
     if a.cmd == "model":
         E.test_model(a.ckpt, a.data, a.out, tta=not a.no_tta, limit=a.limit)
     elif a.cmd == "export":
-        E.export_test_pngs(a.data, a.png)
+        E.export_test_pngs(a.data, a.png, a.stride)
     elif a.cmd == "classical":
         for mode in a.mode:
             E.score_classical(a.data, a.results, mode, a.subset)

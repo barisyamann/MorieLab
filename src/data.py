@@ -1,14 +1,14 @@
-"""TIP2018 verisi: shard okuma, eğitim/doğrulama/test ayrımı, PyTorch veri kümeleri, fotoğraf ön işleme.
+"""TIP2018 data: shard reading, train/validation/test split, PyTorch datasets, photo preprocessing.
 
-Shard'lar scripts/prepare_tip2018.py ile üretilir (ESDNet protokolü: merkez 2/3 kırpma, 256x256):
-    <kök>/train/bNN/shard_*_{src,tgt}.npy   uint8 [N,264,264,3] + manifest.csv
-    <kök>/test/shard_*_{src,tgt}.npy        uint8 [N,256,256,3] + manifest.csv
+The shards are produced by scripts/prepare_tip2018.py (ESDNet protocol: centre 2/3 crop, 256x256):
+    <root>/train/bNN/shard_*_{src,tgt}.npy   uint8 [N,264,264,3] + manifest.csv
+    <root>/test/shard_*_{src,tgt}.npy        uint8 [N,256,256,3] + manifest.csv
 
-Ayrım (build_splits):
-    * kalite kontrol işareti olan çiftler eğitim/doğrulamadan çıkarılır (test resmî protokol gereği tamdır)
-    * hedef görüntüsünün dHash'i testte de geçen eğitim çiftleri çıkarılır (sızıntı koruması)
-    * doğrulama = eğitimin ~%2'si, hedef dHash grubuna göre seçilir (kopyalar aynı tarafta kalır)
-Model seçimi doğrulamada, test bir kez ve tam olarak raporlanır.
+Split (build_splits):
+    * pairs with a quality-control flag are removed from train/validation (the test set stays complete, as the official protocol requires)
+    * training pairs whose target dHash also appears in the test set are removed (leak protection)
+    * validation = ~2% of training, chosen by target dHash group (duplicates stay on the same side)
+Model selection uses validation; the test set is reported once and in full.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def read_manifest(p):
 
 
 def build_splits(root: Path, val_mod: int = 50):
-    """-> train, val, test listeleri; her öğe (shard yolu, satır, görüntü adı)."""
+    """-> train, val, test lists; each item is (shard path, row, image name)."""
     root = Path(root)
     test_rows = read_manifest(root / "test" / "manifest.csv")
     test_hash = {r["tgt_dhash"] for r in test_rows}
@@ -57,13 +57,13 @@ def build_splits(root: Path, val_mod: int = 50):
 
 
 def test_items(root: Path):
-    """Yalnızca test listesi (eğitim shard'ları olmadan da çalışır)."""
+    """The test list only (works without the training shards)."""
     rows = read_manifest(Path(root) / "test" / "manifest.csv")
     return [(f"test/shard_{int(r['shard']):05d}", int(r["row"]), r["name"]) for r in rows]
 
 
 class ShardStore:
-    """Shard dosyalarını süreç başına bir kez bellek eşlemeli (mmap) açar."""
+    """Opens the shard files memory-mapped (mmap), once per process."""
 
     def __init__(self, root):
         self.root, self.mm = Path(root), {}
@@ -89,8 +89,8 @@ def to_uint8(t):
 
 
 class TrainSet(torch.utils.data.Dataset):
-    """Rastgele 256x256 kırpma + yatay/dikey çevirme. Örnekler (tohum, indis) ile belirlenir:
-    eğitim kesilip devam ettirildiğinde aynı sırayla sürer."""
+    """Random 256x256 crop + horizontal/vertical flip. Samples are determined by (seed, index):
+    when training is interrupted and resumed it continues in the same order."""
 
     def __init__(self, root, items, length, seed):
         self.store, self.items, self.length, self.seed = ShardStore(root), items, length, seed
@@ -122,12 +122,12 @@ class EvalSet(torch.utils.data.Dataset):
     def __getitem__(self, i):
         shard, row, _ = self.items[i]
         s, t = self.store.get(shard, row)
-        o = (s.shape[0] - SIZE) // 2   # eğitim shard'ları 264 piksel: merkez kırpma ~ test protokolü
+        o = (s.shape[0] - SIZE) // 2   # training shards are 264 px: centre crop ~ test protocol
         return to_tensor(s[o:o + SIZE, o:o + SIZE]), to_tensor(t[o:o + SIZE, o:o + SIZE]), i
 
 
 def cache_shards(src_root: Path, dst_root: Path, subdirs):
-    """Shard klasörlerini yerel diske kopyalar (Colab'da Drive'dan okumak yavaş)."""
+    """Copies the shard folders to the local disk (reading from Drive is slow in Colab)."""
     t0, n = time.time(), 0
     for sd in subdirs:
         s, d = src_root / sd, dst_root / sd
@@ -138,12 +138,12 @@ def cache_shards(src_root: Path, dst_root: Path, subdirs):
                 shutil.copy(f, str(g) + ".part")
                 os.replace(str(g) + ".part", g)
                 n += f.stat().st_size
-    print(f"cache: {n / 1e9:.1f} GB kopyalandı, {time.time() - t0:.0f} s", flush=True)
+    print(f"cache: {n / 1e9:.1f} GB copied, {time.time() - t0:.0f} s", flush=True)
 
 
-# ----------------------------------------------------------------------------- tek görüntü
+# ----------------------------------------------------------------------------- single image
 def protocol_256(path):
-    """Herhangi bir ekran fotoğrafı -> TIP2018 protokolü: merkez 2/3 kırpma, bilinear 256x256."""
+    """Any screen photo -> TIP2018 protocol: centre 2/3 crop, bilinear 256x256."""
     im = Image.open(path).convert("RGB")
     w, h = im.size
     im = im.crop((w // 6, h // 6, w * 5 // 6, h * 5 // 6)).resize((SIZE, SIZE), Image.BILINEAR)
@@ -151,22 +151,22 @@ def protocol_256(path):
 
 
 class Sample:
-    """Pakete eklenen 24 TIP2018 test çifti (data/tip2018_sample)."""
+    """The 24 TIP2018 test pairs shipped with the package (data/tip2018_sample)."""
 
     def __init__(self, root):
         self.root = Path(root)
         rows = read_manifest(self.root / "test" / "manifest.csv")
         self.rows = {r["name"]: r for r in rows}
-        self.names = sorted(self.rows, key=lambda n: float(self.rows[n]["psnr_in"]))  # zordan kolaya
+        self.names = sorted(self.rows, key=lambda n: float(self.rows[n]["psnr_in"]))  # hardest first
         self.store = ShardStore(self.root / "test")
 
     def pair(self, name):
-        """-> (moiré girdi, temiz referans), ikisi de uint8 256x256x3."""
+        """-> (moire input, clean reference), both uint8 256x256x3."""
         r = self.rows[name]
         s, t = self.store.get(f"shard_{int(r['shard']):05d}", int(r["row"]))
         return np.array(s), np.array(t)
 
     def classical(self, name, mode="full_dc"):
-        """MATLAB'ın bu örnek için önceden hesapladığı MSF_CRMD çıktısı (yoksa None)."""
+        """The MSF_CRMD output MATLAB precomputed for this sample (None if missing)."""
         p = self.root / "classical" / mode / f"{name}.png"
         return np.array(Image.open(p).convert("RGB")) if p.exists() else None

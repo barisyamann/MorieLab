@@ -1,1 +1,1 @@
-"""MoireLab: ekran fotoğraflarında moiré giderme (klasik Fourier, CNN, hibrit Fourier-CNN)."""
+"""MoireLab: moire removal from screen photographs (classical Fourier, CNN, hybrid Fourier-CNN)."""

@@ -1,0 +1,103 @@
+{
+  "model_name": "m3_v2",
+  "label": "M3 V2 Optimized",
+  "checkpoint_path": "outputs/hybrid_optimization/seed_experiments/seed_2026_pilot/20261213_190904_889824/m3_v2/20261213_190907_962120/checkpoints/best_trained.pt",
+  "checkpoint_sha256": "bc688fe0cfdc62d17e6ff3ba53193ee99d12babad41f28a7efa64d3406d869ba",
+  "architecture": {
+    "in_channels": 3,
+    "frequency_features": 16,
+    "frequency_initial_bias": -6.9,
+    "protect_dc_component": true,
+    "v2_spatial_features": 16,
+    "v2_spatial_blocks": 3,
+    "freeze_fourier": true,
+    "max_correction": 0.1,
+    "residual_guidance": true,
+    "adaptive_gate": true,
+    "dilation": true,
+    "learned_fusion": true,
+    "global_correction_gamma": 1.0
+  },
+  "seed": 2026,
+  "learning_rate": 0.0001,
+  "loss_weights": {
+    "pixel_weight": 1.0,
+    "frequency_weight": 0.0,
+    "identity_weight": 0.0,
+    "mse_weight": 0.0,
+    "log_mse_weight": 0.02,
+    "preservation_weight": 0.05,
+    "correction_weight": 0.05
+  },
+  "best_epoch": 20,
+  "validation_split": "validation",
+  "dataset": "synthetic_v3",
+  "validation_psnr": 36.14536861666667,
+  "validation_ssim": 0.9455387178808451,
+  "degradation_rate": 0.008333333333333333,
+  "parameter_count": 30937,
+  "runtime": [
+    {
+      "batch_size": 1,
+      "device": "mps",
+      "median_ms": 29.721521015744656,
+      "mean_ms": 34.289874567766674,
+      "p95_ms": 49.80851278232876,
+      "throughput_images_per_s": 29.16312796722869
+    },
+    {
+      "batch_size": 2,
+      "device": "mps",
+      "median_ms": 68.45789603539743,
+      "mean_ms": 71.51808749185875,
+      "p95_ms": 98.8779586419696,
+      "throughput_images_per_s": 27.964953624181707
+    },
+    {
+      "batch_size": 4,
+      "device": "mps",
+      "median_ms": 137.4860205105506,
+      "mean_ms": 140.9639520640485,
+      "p95_ms": 158.71554617770016,
+      "throughput_images_per_s": 28.376048921943937
+    }
+  ],
+  "clean_image_metrics": {
+    "mse": 1.02303e-05,
+    "mae": 0.0020714619,
+    "psnr": 54.6533237457,
+    "ssim": 0.9993169487,
+    "max_pixel_error": 0.0145251775,
+    "mean_correction": 0.000110224,
+    "max_correction": 0.0120869201,
+    "r_mean_deviation": -2.23752e-05,
+    "g_mean_deviation": -3.95553e-05,
+    "b_mean_deviation": -3.45462e-05,
+    "mean_absolute_channel_bias": 5.70894e-05,
+    "clipping_ratio": 0.0069086711,
+    "exact_identity": 0.0,
+    "sources": 10.0,
+    "worst_pixel_error": 0.0334785506
+  },
+  "test_evaluation_performed": false,
+  "runtime_interleaved_batch1": {
+    "batch_size": 1,
+    "device": "mps",
+    "warmup": 20,
+    "gamma": 1.0,
+    "mean_ms": 34.8969054106,
+    "median_ms": 30.3840624983,
+    "p95_ms": 64.1366708005,
+    "std_ms": 14.894164099,
+    "measurements": 100
+  },
+  "source_psnr_bootstrap": {
+    "mean": 0.132505431,
+    "ci_2_5": 0.0389069822,
+    "ci_97_5": 0.242415877,
+    "paired_sign_flip_p": 0.029296875,
+    "sources": 10,
+    "bootstrap_iterations": 10000,
+    "seed": 20261213
+  }
+}

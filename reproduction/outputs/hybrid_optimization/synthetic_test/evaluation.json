@@ -1,0 +1,61 @@
+{
+  "split": "test",
+  "test_pairs": 240,
+  "device": "mps",
+  "cpu_fallback": false,
+  "torch_version": "2.15.0",
+  "split_integrity": {
+    "train": {
+      "sources": 30,
+      "pairs": 720
+    },
+    "validation": {
+      "sources": 10,
+      "pairs": 240
+    },
+    "test": {
+      "sources": 10,
+      "pairs": 240
+    }
+  },
+  "model_inventory": [
+    {
+      "model": "Identity",
+      "checkpoint": "",
+      "epoch": null,
+      "parameters": 0,
+      "trainable": 0
+    },
+    {
+      "model": "M2 Final",
+      "checkpoint": "/Users/baris/Projects/MoireLab/outputs/deep_learning/m2/20261213_160926_280732/checkpoints/best.pt",
+      "epoch": 25,
+      "parameters": 5523,
+      "trainable": 5523
+    },
+    {
+      "model": "M3 V2 Frozen",
+      "checkpoint": "/Users/baris/Projects/MoireLab/outputs/hybrid_optimization/seed_experiments/seed_2026_pilot/20261213_190904_889824/m3_v2/20261213_190907_962120/checkpoints/best_trained.pt",
+      "epoch": 20,
+      "parameters": 30937,
+      "trainable": 25414
+    }
+  ],
+  "epoch_zero_max_raw_difference": {},
+  "epoch_zero_exact_pairs": {},
+  "moire_types": [
+    "color",
+    "curved",
+    "localized",
+    "multi",
+    "multiplicative",
+    "offbin",
+    "single",
+    "spatial"
+  ],
+  "severity_levels": [
+    "mild",
+    "moderate",
+    "severe"
+  ]
+}

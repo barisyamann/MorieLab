@@ -17,6 +17,7 @@ Resumable: complete shards are skipped.
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import os
 import re
@@ -310,3 +311,36 @@ def prepare_train_from_dir(root, out_root, batch_pairs=20000, shard_size=2000, w
         print(f"batch {sub}: {len(chunk)} pairs", flush=True)
         prepare(root, out_root, "train", shard_size=shard_size, workers=workers, names=chunk, subdir=sub)
     return nb
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--split", choices=("train", "test"), required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--root", type=Path, help="extracted directory containing source/ and target/")
+    source.add_argument("--rar", type=Path, help="first volume of the training RAR archive")
+    parser.add_argument("--out", type=Path, required=True, help="destination shard root")
+    parser.add_argument("--shard-size", type=int, default=2000)
+    parser.add_argument("--workers", type=int)
+    parser.add_argument("--batch-pairs", type=int, default=20000)
+    args = parser.parse_args()
+    if args.rar and args.split != "train":
+        parser.error("--rar is supported for the training split; extract the test archive first")
+    if args.shard_size <= 0 or args.batch_pairs <= 0 or (args.workers is not None and args.workers <= 0):
+        parser.error("shard size, batch size and workers must be positive")
+    if args.root and not all((args.root / folder).is_dir() for folder in ("source", "target")):
+        parser.error("--root must contain source/ and target/ directories")
+    if args.rar:
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="tip2018-train-") as tmp:
+            prepare_train_from_rar(args.rar, args.out, args.batch_pairs, tmp,
+                                   args.shard_size, args.workers)
+    elif args.split == "train":
+        prepare_train_from_dir(args.root, args.out, args.batch_pairs, args.shard_size, args.workers)
+    else:
+        prepare(args.root, args.out, "test", args.shard_size, args.workers)
+
+
+if __name__ == "__main__":
+    main()

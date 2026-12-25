@@ -1,16 +1,16 @@
-"""MoireLab canlı demo arayüzü: klasik, CNN ve hibrit yöntemi tarayıcıda yan yana karşılaştırır.
+"""MoireLab live demo interface: compares the classical, CNN and hybrid methods side by side in the browser.
 
-    python app.py                      # http://127.0.0.1:7860 açılır
+    python app.py                      # opens http://127.0.0.1:7860
     python app.py --port 8000 --no-browser
 
-Web sunucusu için yalnız Python'un standart kütüphanesi kullanılır (ek paket gerekmez).
-  * Görüntü: 24 TIP2018 test örneğinden biri (referanslı, PSNR/SSIM gösterilir) ya da kendi fotoğrafın.
-  * Yöntemler:
-      - klasik MSF_CRMD (MATLAB): örnekler için önceden hesaplanmış; yüklenen fotoğrafta MATLAB kuruluysa
-        arka planda çalıştırılır (~20 s);
-      - checkpoints/*.pt içindeki her model (cnn_e1.pt = CNN E1, hybrid_e4.pt = final hibrit E4).
-  * Hibrit satırı bütün aşamaları gösterir: kendi FFT'mizle spektrum, öğrenilen maske, maske sonrası
-    görüntü, ton düzeltmesi ve çıktı.
+The web server uses only the Python standard library (no extra packages).
+  * Image: one of the 24 TIP2018 test samples (with reference, PSNR/SSIM shown) or your own photo.
+  * Methods:
+      - classical MSF_CRMD (MATLAB): precomputed for the samples; for an uploaded photo it runs
+        in the background if MATLAB is installed (~20 s);
+      - every model in checkpoints/*.pt (cnn_e1.pt = CNN E1, hybrid_e4.pt = final hybrid E4).
+  * The hybrid row shows every stage: spectrum from our own FFT, learned mask, image after the mask,
+    tone correction and output.
 """
 from __future__ import annotations
 
@@ -32,18 +32,18 @@ from PIL import Image
 
 from src.data import Sample, protocol_256
 from src.evaluation import psnr, ssim
-from src.inference import find_matlab, is_hybrid, load_model, run_classical, stages
+from src.inference import find_matlab, is_hybrid, load_model, restore, run_classical, stages
 from src.training import Config, build_model
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT / "data" / "tip2018_sample"
-CLASSICAL_MODES = {"moire_only": "Klasik: yalnız Fourier filtresi",
-                   "full_dc": "Klasik: Fourier + renk düzeltme"}
-MODEL_LABELS = {"cnn_e1": "CNN E1", "hybrid_e4": "Hibrit E4 (final)"}
+CLASSICAL_MODES = {"moire_only": "Classical: Fourier filter only",
+                   "full_dc": "Classical: Fourier + colour correction"}
+MODEL_LABELS = {"cnn_e1": "CNN E1", "hybrid_e4": "Hybrid E4 (final)"}
 
 
 def png_b64(arr, cmap=None, lo=None, hi=None):
-    """uint8 RGB görüntü ya da float 2-B harita -> base64 PNG (haritalar matplotlib renk haritasıyla)."""
+    """uint8 RGB image or float 2-D map -> base64 PNG (maps drawn with a matplotlib colormap)."""
     if arr.ndim == 2:
         from matplotlib import colormaps
         lo = np.percentile(arr, 1) if lo is None else lo
@@ -58,10 +58,10 @@ def png_b64(arr, cmap=None, lo=None, hi=None):
 class Backend:
     def __init__(self, random_weights=False):
         self.lock = threading.Lock()
-        self.models = {}            # etiket -> [yol, model ya da None]
+        self.models = {}            # label -> [path, model or None]
         for p in sorted((ROOT / "checkpoints").glob("*.pt")):
             self.models[MODEL_LABELS.get(p.stem, p.stem)] = [p, None]
-        if random_weights:          # arayüzü eğitilmiş model olmadan denemek için
+        if random_weights:          # to try the interface without trained models
             for label, kw in [("test_random_cnn", {}),
                               ("test_random_hybrid", {"fourier_front": True, "tex_depth": 3, "features": 56})]:
                 torch.manual_seed(0)
@@ -90,9 +90,9 @@ class Backend:
         if sample_name:
             out = self.sample.classical(sample_name, mode)
             if out is not None:
-                return out, "önceden hesaplandı (MATLAB)"
+                return out, "precomputed (MATLAB)"
         out, note = run_classical(img, mode, self.matlab)
-        return out, note.replace("MATLAB ile çalıştırıldı", "MATLAB ile canlı çalıştırıldı")
+        return out, note.replace("run in MATLAB", "run live in MATLAB")
 
     def run(self, req):
         sample_name = req.get("sample") or None
@@ -117,7 +117,8 @@ class Backend:
                 c["psnr"], c["ssim"] = round(psnr(arr, ref), 2), round(ssim(arr, ref), 4)
             return c
 
-        cards, stage_rows = [card("Giriş (moiré)", img)], []
+        cards, stage_rows = [card("Input (moiré)", img)], []
+        tta = req.get("tta", False)
         for mode in req.get("classical", []):
             t0 = time.perf_counter()
             out, note = self.classical(img, sample_name, mode)
@@ -125,32 +126,39 @@ class Backend:
                 cards.append({"title": CLASSICAL_MODES[mode], "img": None, "note": note})
             else:
                 cards.append(card(CLASSICAL_MODES[mode], out, note,
-                                  (time.perf_counter() - t0) * 1000 if "canlı" in note else None))
+                                  (time.perf_counter() - t0) * 1000 if "live" in note else None))
         for label in req.get("models", []):
             with self.lock:
                 model = self.model(label)
                 st = stages(model, img)
+                if tta:
+                    started = time.perf_counter()
+                    output = restore(model, img, tta=True)
+                    elapsed = 1000 * (time.perf_counter() - started)
+                else:
+                    output, elapsed = st["output"], st["ms"]
             hybrid = "mask" in st
-            cards.append(card(("Hibrit: " if hybrid else "CNN: ") + label, st["output"], "CPU", st["ms"]))
+            note = "CPU, TTA (4 flips)" if tta else "CPU, single pass"
+            cards.append(card(("Hybrid: " if hybrid else "CNN: ") + label, output, note, elapsed))
             row = {"label": label, "hybrid": hybrid, "panels": [
-                {"title": "log |F| (kendi FFT'miz)", "img": png_b64(st["spectrum"], "magma")}]}
+                {"title": "log |F| (our FFT)", "img": png_b64(st["spectrum"], "magma")}]}
             if hybrid:
                 row["panels"] += [
-                    {"title": f"Öğrenilen maske (min {st['mask'].min():.3f}; koyu = bastırılan frekans, kontrast artırılmış)",
+                    {"title": f"Learned mask (min {st['mask'].min():.3f}; dark = suppressed frequency, contrast stretched)",
                      "img": png_b64(st["mask"], "gray", np.percentile(st["mask"], 0.5), 1.0)},
-                    {"title": f"Maske sonrası (−{st['removed_energy_%']:.3f}% enerji)",
+                    {"title": f"After the mask (−{st['removed_energy_%']:.3f}% energy)",
                      "img": png_b64(st["filtered"])}]
-            row["panels"] += [{"title": "Ton düzeltmesi (ToneHead)", "img": png_b64(st["tone"])},
-                              {"title": "Çıktı (ton + doku)", "img": png_b64(st["output"])}]
+            row["panels"] += [{"title": "Tone correction (ToneHead)", "img": png_b64(st["tone"])},
+                              {"title": "Output (single pass)" if tta else "Output (tone + texture)", "img": png_b64(st["output"])}]
             stage_rows.append(row)
         if ref is not None:
-            cards.append(card("Referans (temiz)", ref, "PSNR bu görüntüye göre ölçülür", metrics=False))
+            cards.append(card("Reference (clean)", ref, "PSNR is measured against this image", metrics=False))
         return {"cards": cards, "stages": stage_rows}
 
 
 # ----------------------------------------------------------------------------- web server
 PAGE = r"""<!DOCTYPE html>
-<html lang="tr"><head><meta charset="utf-8"><title>MoireLab canlı demo</title>
+<html lang="en"><head><meta charset="utf-8"><title>MoireLab live demo</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1d2430;--muted:#667085;--line:#e3e6eb;--acc:#257de0}
 *{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
@@ -172,29 +180,31 @@ section h2{font-size:16px;margin:18px 0 8px}.empty{color:var(--muted);padding:40
 #zoom img{width:min(90vh,90vw);image-rendering:pixelated}
 #status{margin-top:10px;font-size:13px;color:var(--muted)}
 </style></head><body>
-<header><h1>MoireLab: moiré giderme canlı demo</h1>
-<p>Klasik Fourier yöntemi · CNN (M3) · Hibrit Fourier-CNN (öğrenilebilir frekans maskesi). Görüntüye tıklayınca büyür.</p></header>
+<header><h1>MoireLab: moiré removal live demo</h1>
+<p>Classical Fourier method · CNN (M3) · Hybrid Fourier-CNN (learnable frequency mask). Click an image to enlarge it.</p></header>
 <main><aside>
-<h3>Görüntü</h3>
-<label><input type="radio" name="src" value="sample" checked> TIP2018 test örneği</label>
+<h3>Image</h3>
+<label><input type="radio" name="src" value="sample" checked> TIP2018 test sample</label>
 <select id="sample"></select>
-<label style="margin-top:8px"><input type="radio" name="src" value="upload"> Kendi fotoğrafım</label>
+<label style="margin-top:8px"><input type="radio" name="src" value="upload"> My own photo</label>
 <input type="file" id="file" accept="image/*">
-<label class="small"><input type="checkbox" id="crop" checked> TIP2018 kırpması (merkez 2/3, 256×256)</label>
-<h3>Yöntemler</h3><div id="methods"></div>
-<button id="run">Çalıştır</button><div id="status"></div>
+<label class="small"><input type="checkbox" id="crop" checked> TIP2018 crop (centre 2/3, 256×256)</label>
+<h3>Methods</h3><div id="methods"></div>
+<label class="small"><input type="checkbox" id="tta" checked> TTA (4 flips, report setting)</label>
+<button id="run">Run</button><div id="status"></div>
 </aside>
-<div><section><h2>Karşılaştırma</h2><div id="cards" class="row"><div class="empty">Bir görüntü ve yöntem seçip “Çalıştır”a basın.</div></div></section>
+<div><section><h2>Comparison</h2><div id="cards" class="row"><div class="empty">Choose an image and methods, then press “Run”.</div></div></section>
 <section id="stagesec"></section></div></main>
 <div id="zoom"><img></div>
 <script>
 const $=s=>document.querySelector(s);
 fetch('api/info').then(r=>r.json()).then(info=>{
-  $('#sample').innerHTML=info.samples.map(s=>`<option value="${s.name}">${s.name.replace('image_test_','')} · giriş ${s.psnr_in.toFixed(1)} dB</option>`).join('');
+  $('#sample').innerHTML=info.samples.map(s=>`<option value="${s.name}">${s.name.replace('image_test_','')} · input ${s.psnr_in.toFixed(1)} dB</option>`).join('');
+  if(info.samples.some(s=>s.name==='image_test_part006_00006367')) $('#sample').value='image_test_part006_00006367';
   let h=info.classical_modes.map(m=>`<label><input type="checkbox" data-k="classical" value="${m.id}" ${m.id=='full_dc'?'checked':''}> ${m.label}</label>`).join('');
-  if(!info.matlab) h+='<div class="small">MATLAB yok: klasik yöntem yalnız örneklerde (önceden hesaplanmış).</div>';
-  h+=info.models.map(m=>`<label><input type="checkbox" data-k="models" value="${m.id}" checked> ${m.hybrid?'Hibrit':'CNN'}: ${m.id} <span class="small">(${(m.params/1e6).toFixed(1)}M)</span></label>`).join('');
-  if(!info.models.length) h+='<div class="small">checkpoints/ klasöründe model yok (bkz. README.md).</div>';
+  if(!info.matlab) h+='<div class="small">No MATLAB: the classical method is available for the samples only (precomputed).</div>';
+  h+=info.models.map(m=>`<label><input type="checkbox" data-k="models" value="${m.id}" checked> ${m.hybrid?'Hybrid':'CNN'}: ${m.id} <span class="small">(${(m.params/1e6).toFixed(1)}M)</span></label>`).join('');
+  if(!info.models.length) h+='<div class="small">No models in checkpoints/ (see README.md).</div>';
   $('#methods').innerHTML=h;
   if(location.search.includes('run')) $('#run').click();
 });
@@ -202,27 +212,27 @@ const readFile=f=>new Promise(res=>{const r=new FileReader();r.onload=()=>res(r.
 $('#file').onchange=()=>document.querySelector('input[value=upload]').checked=true;
 $('#sample').onchange=()=>document.querySelector('input[value=sample]').checked=true;
 $('#run').onclick=async()=>{
-  const req={classical:[],models:[],crop:$('#crop').checked};
+  const req={classical:[],models:[],crop:$('#crop').checked,tta:$('#tta').checked};
   document.querySelectorAll('#methods input:checked').forEach(i=>req[i.dataset.k].push(i.value));
   if(document.querySelector('input[name=src]:checked').value=='sample') req.sample=$('#sample').value;
-  else{const f=$('#file').files[0]; if(!f){$('#status').textContent='Önce bir fotoğraf seçin.';return} req.image=await readFile(f)}
-  $('#run').disabled=true;$('#status').textContent=(req.image&&req.classical.length)?'Çalışıyor… (MATLAB açılışı ~20 sn sürebilir)':'Çalışıyor…';
+  else{const f=$('#file').files[0]; if(!f){$('#status').textContent='Choose a photo first.';return} req.image=await readFile(f)}
+  $('#run').disabled=true;$('#status').textContent=(req.image&&req.classical.length)?'Running… (MATLAB start-up can take ~20 s)':'Running…';
   try{
     const r=await fetch('api/run',{method:'POST',body:JSON.stringify(req)}); const d=await r.json();
     if(d.error) throw new Error(d.error); show(d); $('#status').textContent='';
-  }catch(e){$('#status').textContent='Hata: '+e.message}
+  }catch(e){$('#status').textContent='Error: '+e.message}
   $('#run').disabled=false;
 };
 function show(d){
-  const pin=d.cards[0].psnr, outs=d.cards.filter(c=>c.psnr!=null&&c.title!='Giriş (moiré)'&&!c.title.startsWith('Referans'));
+  const pin=d.cards[0].psnr, outs=d.cards.filter(c=>c.psnr!=null&&c.title!='Input (moiré)'&&!c.title.startsWith('Reference'));
   const best=outs.length?Math.max(...outs.map(c=>c.psnr)):null;
   $('#cards').innerHTML=d.cards.map(c=>{
     let m='';
-    if(c.psnr!=null){const g=c.psnr-pin; m=`PSNR <b>${c.psnr.toFixed(2)} dB</b>`+(c.title.startsWith('Giriş')||c.title.startsWith('Referans')?'':` <span class="${g>=0?'gain':'loss'}">${g>=0?'+':''}${g.toFixed(2)}</span>`)+` · SSIM ${c.ssim.toFixed(3)}`}
+    if(c.psnr!=null){const g=c.psnr-pin; m=`PSNR <b>${c.psnr.toFixed(2)} dB</b>`+(c.title.startsWith('Input')||c.title.startsWith('Reference')?'':` <span class="${g>=0?'gain':'loss'}">${g>=0?'+':''}${g.toFixed(2)}</span>`)+` · SSIM ${c.ssim.toFixed(3)}`}
     if(c.ms!=null) m+=(m?' · ':'')+`${c.ms} ms`;
     const isBest=best!=null&&c.psnr===best&&outs.includes(c);
     return `<div class="c ${isBest?'best':''}"><div class="t">${c.title}</div>${c.img?`<img src="${c.img}">`:''}<div class="m">${m}</div><div class="n">${c.note||''}</div></div>`}).join('');
-  $('#stagesec').innerHTML=d.stages.map(s=>`<h2>${s.hybrid?'Hibrit':'CNN'} aşamaları: ${s.label}</h2><div class="row">`+
+  $('#stagesec').innerHTML=d.stages.map(s=>`<h2>${s.hybrid?'Hybrid':'CNN'} stages: ${s.label}</h2><div class="row">`+
     s.panels.map(p=>`<div class="c"><div class="t">${p.title}</div><img src="${p.img}"></div>`).join('')+'</div>').join('');
   document.querySelectorAll('.c img').forEach(i=>i.onclick=()=>{$('#zoom img').src=i.src;$('#zoom').style.display='flex'});
 }
@@ -273,8 +283,8 @@ def main():
     backend = Backend(a.random_weights)
     server = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(backend))
     url = f"http://127.0.0.1:{a.port}/"
-    print(f"MoireLab canlı demo: {url}  (modeller: {', '.join(backend.models) or 'yok'}; "
-          f"MATLAB: {'var' if backend.matlab else 'yok'})  Ctrl+C ile kapatın.")
+    print(f"MoireLab live demo: {url}  (models: {', '.join(backend.models) or 'none'}; "
+          f"MATLAB: {'yes' if backend.matlab else 'no'})  Press Ctrl+C to stop.")
     if not a.no_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:

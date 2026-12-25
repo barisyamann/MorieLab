@@ -1,8 +1,8 @@
-"""CNN (E1) ve hibrit Fourier-CNN (E4) için doğruluk testleri.
+"""Correctness tests for the CNN (E1) and the hybrid Fourier-CNN (E4).
 
-Testlerin çoğu GPU, checkpoint ya da tam veri seti gerektirmez: rastgele ağırlıklı modeller ve
-data/tip2018_sample içindeki 24 TIP2018 çifti kullanılır. Son testler checkpoints/ içindeki eğitilmiş
-modelleri de dener (yoksa atlanır).
+Most tests need no GPU, checkpoint or full dataset: they use randomly initialised models and the
+24 TIP2018 pairs in data/tip2018_sample. The last tests also try the trained models in checkpoints/
+(skipped if missing).
 """
 from pathlib import Path
 
@@ -23,10 +23,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "data" / "tip2018_sample"
 CKPT = ROOT / "checkpoints"
 
-# rapordaki parametre sayıları (6.9 Verimlilik)
+# parameter counts from the report (6.9 Efficiency)
 CONFIGS = {
     "CNN E1": (EXPERIMENTS["cnn_e1"], MoireCNN, 2_788_533),
-    "Hibrit E4": (EXPERIMENTS["hybrid_e4"], HybridFourierCNN, 7_619_592),
+    "Hybrid E4": (EXPERIMENTS["hybrid_e4"], HybridFourierCNN, 7_619_592),
 }
 
 
@@ -57,7 +57,7 @@ def test_output_shape_and_range(name):
 
 
 def test_tone_head_starts_as_identity():
-    """Ton başlığı sıfırla başlar: eğitimden önce tone(x) == x."""
+    """The tone head starts at zero: tone(x) == x before training."""
     model, x = build(), images()
     with torch.no_grad():
         _, tone = model(x, return_tone=True)
@@ -65,7 +65,7 @@ def test_tone_head_starts_as_identity():
 
 
 def test_thumbnail_and_box_defaults():
-    """model(x) ile model(x, küçük görüntü, tam kare kutusu) aynı sonucu verir."""
+    """model(x) and model(x, thumbnail, full-frame box) give the same result."""
     model, x = build(), images()
     with torch.no_grad():
         a = model(x)
@@ -74,7 +74,7 @@ def test_thumbnail_and_box_defaults():
 
 
 def test_fourier_filter_starts_near_identity_and_keeps_dc():
-    """Maske sapması -6.9 -> maske her yerde ~0.999; DC katsayısı korunur (maske = 1)."""
+    """Mask bias -6.9 -> mask ~0.999 everywhere; the DC coefficient is protected (mask = 1)."""
     model, x = build(fourier_front=True), images()
     with torch.no_grad():
         y = model.fourier(x)
@@ -84,12 +84,12 @@ def test_fourier_filter_starts_near_identity_and_keeps_dc():
 
 
 def test_fourier_filter_removes_a_learned_frequency():
-    """Maske DC dışında sıfıra zorlanınca yalnız her kanalın ortalaması kalmalı."""
+    """When the mask is forced to zero outside DC, only the mean of each channel must remain."""
     model, x = build(fourier_front=True), images(n=1)
     last = [m for m in model.fourier.modules() if isinstance(m, torch.nn.Conv2d)][-1]
     with torch.no_grad():
         last.weight.zero_()
-        last.bias.fill_(+20.0)          # sigmoid(-20) ~ 0 -> DC dışındaki bütün frekanslar silinir
+        last.bias.fill_(+20.0)          # sigmoid(-20) ~ 0 -> every frequency except DC is removed
         y = model.fourier(x)
     mean = x.mean(dim=(-2, -1), keepdim=True)
     assert torch.allclose(y, mean.expand_as(x), atol=1e-4)
@@ -109,8 +109,8 @@ def test_hybrid_needs_power_of_two_size():
 
 
 def test_fourier_bypass_switches_the_filter_off():
-    """fourier_bypass=True (E4 ablasyonu) aynı ağırlıklarla filtresiz modelin çıktısını vermeli."""
-    model, x = build(fourier_front=True, fourier_init_bias=-1.0), images(n=1)   # maske ~0.73: etkisi görünür
+    """fourier_bypass=True (E4 ablation) must give the output of the unfiltered model with the same weights."""
+    model, x = build(fourier_front=True, fourier_init_bias=-1.0), images(n=1)   # mask ~0.73: the effect is visible
     plain = MoireCNN()
     plain.load_state_dict({k: v for k, v in model.state_dict().items() if not k.startswith("fourier.")})
     with torch.no_grad():
@@ -123,10 +123,10 @@ def test_fourier_bypass_switches_the_filter_off():
 
 
 def test_high_band_removes_slow_variations():
-    """high_band (E4 yardımcı kaybı) ince dokuyu tutar, yavaş ton değişimini atar."""
+    """high_band (E4 auxiliary loss) keeps fine texture and drops slow tone changes."""
     yy, xx = torch.meshgrid(torch.arange(256.), torch.arange(256.), indexing="ij")
-    smooth = (0.5 + 0.3 * torch.sin(2 * np.pi * xx / 256))[None, None]       # periyot 256 px (ton)
-    fine = 0.1 * torch.sin(2 * np.pi * (xx + yy) / 6)[None, None]              # periyot ~4 px (moiré bandı)
+    smooth = (0.5 + 0.3 * torch.sin(2 * np.pi * xx / 256))[None, None]       # period 256 px (tone)
+    fine = 0.1 * torch.sin(2 * np.pi * (xx + yy) / 6)[None, None]              # period ~4 px (moire band)
     hb = high_band(smooth + fine)
     inner = (slice(None), slice(None), slice(32, -32), slice(32, -32))
     assert high_band(smooth)[inner].abs().max() < 0.01
@@ -136,13 +136,13 @@ def test_high_band_removes_slow_variations():
 def test_custom_fft_matches_torch():
     x = images(n=1)
     re, im = fft2d(x, torch.zeros_like(x))
-    ref = torch.fft.fft2(x, norm="ortho")      # fft2d varsayılan olarak ortonormal
+    ref = torch.fft.fft2(x, norm="ortho")      # fft2d is orthonormal by default
     assert torch.allclose(re, ref.real, atol=1e-3) and torch.allclose(im, ref.imag, atol=1e-3)
 
 
-@pytest.mark.skipif(not (SAMPLE / "test" / "manifest.csv").exists(), reason="TIP2018 örneği yok")
+@pytest.mark.skipif(not (SAMPLE / "test" / "manifest.csv").exists(), reason="no TIP2018 sample")
 def test_sample_data_and_psnr_metric():
-    """Örnek shard eğitimdeki gibi okunur; bizim PSNR'ımız skimage ve manifest ile aynı."""
+    """The sample shard is read as in training; our PSNR matches skimage and the manifest."""
     s = Sample(SAMPLE)
     assert len(s.names) == 24
     for n in s.names[:6]:
@@ -162,9 +162,9 @@ def _sample_gain(model, sample):
 
 
 @pytest.mark.skipif(not ((CKPT / "cnn_e1.pt").exists() and (CKPT / "hybrid_e4.pt").exists()),
-                    reason="eğitilmiş modeller checkpoints/ içinde yok")
+                    reason="no trained models in checkpoints/")
 def test_trained_checkpoints_on_the_sample():
-    """Final modeller 24 örnekte moiré'yi açıkça gidermeli ve hibrit E4, CNN E1'i geçmeli."""
+    """The final models must clearly remove moire on the 24 samples and hybrid E4 must beat CNN E1."""
     sample = Sample(SAMPLE)
     cnn, step1 = load_model(CKPT / "cnn_e1.pt")
     hyb, step4 = load_model(CKPT / "hybrid_e4.pt")
@@ -175,10 +175,10 @@ def test_trained_checkpoints_on_the_sample():
     assert g4 > g1
 
 
-@pytest.mark.skipif(not (CKPT / "hybrid_e4.pt").exists(), reason="hybrid_e4.pt yok")
+@pytest.mark.skipif(not (CKPT / "hybrid_e4.pt").exists(), reason="hybrid_e4.pt missing")
 def test_hybrid_stages_and_negligible_mask():
-    """Canlı demodaki aşamalar; raporun bulgusu: öğrenilen maske gerçek fotoğrafta enerjinin
-    çok küçük bir kısmını kaldırır (E4'te ~%0,01'in altında)."""
+    """The stages shown in the live demo; the report's finding: on a real photo the learned mask removes
+    a very small share of the energy (below ~0.01% for E4)."""
     model, _ = load_model(CKPT / "hybrid_e4.pt")
     img, _ = Sample(SAMPLE).pair("image_test_part006_00006367")
     st = stages(model, img)

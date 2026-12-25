@@ -1,4 +1,4 @@
-# Python 3.10+ (raporda kullanılan sürümler)
+# Python 3.14.3 (versions used for the report)
 torch==2.15.0
 numpy==2.5.5
 scipy==1.18.1

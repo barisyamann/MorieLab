@@ -1,0 +1,25 @@
+{
+  "created_at": "2026-12-15T12:30:05Z",
+  "dataset_root": "/Users/baris/Projects/MoireLab/data/real_full",
+  "total_pairs": 310,
+  "train_pairs": 249,
+  "validation_pairs": 61,
+  "train_scenes": 249,
+  "validation_scenes": 54,
+  "resolution": "1920x1080",
+  "color_mode": "RGB",
+  "linked_real_v1_patches": 8680,
+  "linked_train_patches": 6972,
+  "linked_validation_patches": 1708,
+  "leakage_checks": {
+    "pair_id_overlap": 0,
+    "source_id_overlap": 0,
+    "scene_id_overlap": 0,
+    "source_sha256_overlap": 0,
+    "target_sha256_overlap": 0,
+    "source_pixel_hash_overlap": 0,
+    "target_pixel_hash_overlap": 0
+  },
+  "full_manifest_sha256": "3a4a2c4530eb1b3287ba6a8c7dda2a0d0ed6ec831d101513fc3edc8e0df97c66",
+  "patch_grid_mapping_sha256": "3bb555b3ee69e8d35a89b9dbc71e3a66cdd15e0678c290f140ba9cabf9155be9"
+}

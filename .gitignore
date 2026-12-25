@@ -1,4 +1,12 @@
-outputs/
+/outputs/
 __pycache__/
 .pytest_cache/
 .DS_Store
+
+.venv/
+/reproduction/data/synthetic_v3/
+/reproduction/outputs/synthetic_recheck/
+/reproduction/outputs/TIP_E2a/
+/reproduction/outputs/TIP_E3/
+/reproduction/outputs/UHDM/
+/reproduction/outputs/esdnet_reference/

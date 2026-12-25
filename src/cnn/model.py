@@ -1,18 +1,18 @@
-"""Yöntem 2: CNN (M3), ton başlığı + doku U-Net'i.
+"""Method 2: CNN (M3), tone head + texture U-Net.
 
-Ekran fotoğrafındaki hatanın büyük kısmı görüntü başına ton / beyaz dengesi / pozlama farkıdır,
-geri kalanı moiré deseni ve ince dokudur. Ağ bu yüzden iki parçadan oluşur:
+Most of the error in a screen photo is a per-image tone / white-balance / exposure difference;
+the rest is the moire pattern and fine texture. The network therefore has two parts:
 
-  1. ThumbEncoder + ToneHead: görüntünün küçültülmüş hâlinden (144x256) genel bağlam vektörü g
-     çıkarılır. ToneHead bundan 3x3 renk matrisi + sapma, kanal başına 16 düğümlü monoton ton eğrisi
-     ve kaba bir uzamsal kazanç/ofset ızgarası (vinyet) üretir ve girdiye uygular: tone(x).
-  2. TextureNet: [x, tone(x)] üzerinde çalışan, g ile FiLM koşullanan çok ölçekli bir U-Net.
-     Kalan artığı (moiré, yerel detay) tahmin eder.
+  1. ThumbEncoder + ToneHead: a global context vector g is extracted from a downscaled copy of the
+     image (144x256). From it ToneHead produces a 3x3 colour matrix + bias, a monotone 16-knot tone curve
+     per channel and a coarse spatial gain/offset grid (vignetting), and applies them to the input: tone(x).
+  2. TextureNet: a multi-scale U-Net on [x, tone(x)], FiLM-conditioned on g.
+     It predicts the remaining residual (moire, local detail).
 
-     çıktı = tone(x) + TextureNet(x, tone(x), g)
+     output = tone(x) + TextureNet(x, tone(x), g)
 
-tex_depth=2 -> TextureNet (1, 1/2, 1/4), CNN E1 (2,8M parametre)
-tex_depth=3 -> TextureNetDeep (1, 1/2, 1/4, 1/8), final hibrit modelin gövdesi (bkz. src/hybrid/model.py)
+tex_depth=2 -> TextureNet (1, 1/2, 1/4), CNN E1 (2.8M parameters)
+tex_depth=3 -> TextureNetDeep (1, 1/2, 1/4, 1/8), backbone of the final hybrid model (see src/hybrid/model.py)
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-THUMB_HW = (144, 256)      # ThumbEncoder girdisi: bütün karenin küçültülmüş hâli
+THUMB_HW = (144, 256)      # ThumbEncoder input: downscaled copy of the whole frame
 
 
 class ResBlock(nn.Module):
@@ -34,7 +34,7 @@ class ResBlock(nn.Module):
 
 
 class ThumbEncoder(nn.Module):
-    """144x256 küçük görüntü -> 9x16 öznitelik haritası ve 128 boyutlu genel bağlam vektörü g."""
+    """144x256 thumbnail -> 9x16 feature map and a 128-dimensional global context vector g."""
 
     def __init__(self, g=128):
         super().__init__()
@@ -53,8 +53,8 @@ class ThumbEncoder(nn.Module):
 
 
 class ToneHead(nn.Module):
-    """3x3 renk + sapma -> kanal başına monoton eğri -> uzamsal kazanç/ofset ızgarası.
-    Bütün çıkış katmanları sıfırla başlar: eğitimin başında tone(x) = x."""
+    """3x3 colour + bias -> monotone curve per channel -> spatial gain/offset grid.
+    All output layers start at zero: tone(x) = x at the start of training."""
 
     def __init__(self, g=128, K=16):
         super().__init__()
@@ -72,7 +72,7 @@ class ToneHead(nn.Module):
         M = torch.eye(3, device=g.device).unsqueeze(0) + 0.5 * torch.tanh(mb[:, :, :3])
         b = 0.3 * torch.tanh(mb[:, :, 3])
         raw = self.curve(g).view(B, 3, self.K)
-        inc = torch.exp(raw[:, :, 1:].clamp(-4, 3)) / (self.K - 1)     # pozitif artışlar -> monoton
+        inc = torch.exp(raw[:, :, 1:].clamp(-4, 3)) / (self.K - 1)     # positive increments -> monotone
         c0 = 0.2 * torch.tanh(raw[:, :, :1])
         knots = torch.cat([c0, c0 + inc.cumsum(-1)], -1)
         grid = self.grid(fmap)
@@ -87,10 +87,10 @@ class ToneHead(nn.Module):
         il = i.long().view(B, 3, -1)
         lo = torch.gather(knots, 2, il).view(B, 3, H, W)
         hi = torch.gather(knots, 2, il + 1).view(B, 3, H, W)
-        curve = lo + t * (hi - lo)                                       # parçalı doğrusal eğri
-        # [0,1] dışında eğim 1 ile devam: taşmalarda da gradyan akar
+        curve = lo + t * (hi - lo)                                       # piecewise-linear curve
+        # slope 1 outside [0,1]: gradients still flow on overshoot
         curve = curve + torch.where(z < 0, z, torch.zeros_like(z)) + torch.where(z > 1, z - 1, torch.zeros_like(z))
-        # kazanç/ofset ızgarası bütün kare için tahmin edilir; box bu girdinin karedeki konumudur
+        # the gain/offset grid is predicted for the whole frame; box is where this input sits in the frame
         ys = (torch.arange(H, device=x.device) + 0.5) / H
         xs = (torch.arange(W, device=x.device) + 0.5) / W
         gx = (box[:, 0, None] + box[:, 2, None] * xs[None]) * 2 - 1
@@ -102,7 +102,7 @@ class ToneHead(nn.Module):
 
 
 class TextureNet(nn.Module):
-    """İki örnek azaltmalı U-Net (1, 1/2, 1/4); ortada genişletilmiş (dilated) bloklar ve FiLM."""
+    """U-Net with two downsamplings (1, 1/2, 1/4); dilated blocks and FiLM in the middle."""
 
     def __init__(self, f=48, g=128):
         super().__init__()
@@ -137,8 +137,8 @@ class TextureNet(nn.Module):
 
 
 class TextureNetDeep(nn.Module):
-    """Üç örnek azaltmalı U-Net (1, 1/2, 1/4, 1/8), kanallar f, 2f, 3f, 3f. Orta bölüm 256 pikselde
-    32x32'de çalışır; alıcı alan bütün görüntüyü kapsar, yavaş değişen yerel tonu da düzeltebilir."""
+    """U-Net with three downsamplings (1, 1/2, 1/4, 1/8), channels f, 2f, 3f, 3f. At 256 px the middle part
+    runs at 32x32; the receptive field covers the whole image, so it can also fix slowly varying local tone."""
 
     def __init__(self, f=64, g=128):
         super().__init__()
@@ -182,12 +182,12 @@ class TextureNetDeep(nn.Module):
 
 
 def full_box(B, device):
-    """Girdi bütün kareyse konumu [x0, y0, genişlik, yükseklik] = [0, 0, 1, 1]."""
+    """If the input is the whole frame its position [x0, y0, width, height] = [0, 0, 1, 1]."""
     return torch.tensor([[0.0, 0.0, 1.0, 1.0]], device=device).expand(B, 4)
 
 
 class MoireCNN(nn.Module):
-    """CNN (M3). Girdi x: [B,3,H,W], değerler [0,1]. model(x) temizlenmiş görüntüyü döndürür."""
+    """CNN (M3). Input x: [B,3,H,W], values in [0,1]. model(x) returns the cleaned image."""
 
     def __init__(self, features=48, knots=16, tex_depth=2):
         super().__init__()
@@ -198,11 +198,11 @@ class MoireCNN(nn.Module):
         elif tex_depth == 3:
             self.tex, self.pad_to = TextureNetDeep(features), 8
         else:
-            raise ValueError(f"tex_depth 2 ya da 3 olmalı, verilen: {tex_depth}")
+            raise ValueError(f"tex_depth must be 2 or 3, got: {tex_depth}")
 
     def prefilter(self, x):
-        """Ton ve doku aşamalarından önce girdiye uygulanan işlem. CNN'de yok; hibrit model burada
-        öğrenilebilir Fourier filtresini çalıştırır."""
+        """Operation applied to the input before the tone and texture stages. None in the CNN; the hybrid model
+        runs its learnable Fourier filter here."""
         return x
 
     def forward(self, x, thumb=None, box=None, return_tone=False):
@@ -213,7 +213,7 @@ class MoireCNN(nn.Module):
         H, W = x.shape[-2:]
         ph, pw = (-H) % self.pad_to, (-W) % self.pad_to
         fmap, g = self.enc(thumb)
-        with torch.autocast(device_type=x.device.type, enabled=False):     # ton ve FFT float32'de
+        with torch.autocast(device_type=x.device.type, enabled=False):     # tone and FFT in float32
             x = self.prefilter(x)
             P = self.tone.params(fmap.float(), g.float())
             tone = self.tone.apply(x.float(), box.float(), *P)

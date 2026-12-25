@@ -1,13 +1,13 @@
 function varargout = main(task, varargin)
-% MAIN  MoireLab klasik yöntem (MSF_CRMD, MATLAB) giriş noktası.
+% MAIN  Entry point of the MoireLab classical method (MSF_CRMD, MATLAB).
 %
-%   main('demo')                 örnek bir TIP2018 görüntüsünde kendi FFT'miz + MSF_CRMD
-%   main('demo', ad)             başka bir örnek (data/tip2018_sample/png/input/<ad>.png)
-%   main('tests')                birim testleri: DFT, FFT, 2-B FFT, MSF_CRMD
-%   main('tip2018', inDir, outRoot)       bir klasördeki 256x256 PNG girdilerinde MSF_CRMD
-%   R = main('restore', I)       tek görüntü (RGB, uint8 ya da [0,1]); varsayılan mod: Fourier + renk
+%   main('demo')                 our own FFT + MSF_CRMD on a sample TIP2018 image
+%   main('demo', name)           another sample (data/tip2018_sample/png/input/<name>.png)
+%   main('tests')                unit tests: DFT, FFT, 2-D FFT, MSF_CRMD
+%   main('tip2018', inDir, outRoot)       MSF_CRMD on the 256x256 PNG inputs of a folder
+%   R = main('restore', I)       one image (RGB, uint8 or [0,1]); default mode: Fourier + colour
 %
-% CNN ve hibrit model Python'dadır: python main.py
+% The CNN and the hybrid model are in Python: python main.py
 setup();
 if nargin < 1
     task = 'demo';
@@ -18,11 +18,11 @@ switch lower(task)
     case 'tests'
         root = fileparts(mfilename('fullpath'));
         files = fullfile(root, 'tests', 'matlab', {'test_custom_dft.m', 'test_custom_fft.m', 'test_custom_fft2.m'});
-        r = runtests(files);                                 % DFT / FFT / 2-B FFT (matlab.unittest)
+        r = runtests(files);                                 % DFT / FFT / 2-D FFT (matlab.unittest)
         disp(table(r));
-        m = test_msf_crmd();                                 % MSF_CRMD (kendi test listesi)
-        assert(all([r.Passed]) && all([m.Passed]), 'MoireLab:tests', 'Testlerden biri geçmedi.');
-        fprintf('\nBütün MATLAB testleri geçti: %d FFT testi + %d MSF_CRMD testi.\n', numel(r), numel(m));
+        m = test_msf_crmd();                                 % MSF_CRMD (its own test list)
+        assert(all([r.Passed]) && all([m.Passed]), 'MoireLab:tests', 'A test failed.');
+        fprintf('\nAll MATLAB tests passed: %d FFT tests + %d MSF_CRMD tests.\n', numel(r), numel(m));
         if nargout, varargout{1} = r; end
     case 'tip2018'
         run_msf_crmd_tip2018(varargin{:});
@@ -30,6 +30,6 @@ switch lower(task)
         opts = msf_crmd_options('enable_photometric', true, 'photometric_model', 'dc');
         varargout{1} = msf_crmd_restore(varargin{1}, msf_crmd_load_model(), opts);
     otherwise
-        error('MoireLab:main', 'Bilinmeyen görev: %s (demo | tests | tip2018 | restore)', task);
+        error('MoireLab:main', 'Unknown task: %s (demo | tests | tip2018 | restore)', task);
 end
 end

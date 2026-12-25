@@ -1,15 +1,15 @@
-"""Değerlendirme: üç yöntem de aynı metrik koduyla ölçülür.
+"""Evaluation: all three methods are scored with the same metric code.
 
-  * PSNR: görüntü başına, 8 bitlik çıktı üzerinde (kaydedilmiş PNG ile aynı); ΔPSNR = çıktı - girdi
-  * SSIM: scikit-image, renkli, data_range=1
-  * Bant metriği: hata (çıktı - hedef) YCbCr'ye çevrilir ve spektrumu 0,02 devir/pikselde ikiye bölünür.
-        alçak bant  (< 0,02, DC dahil): pozlama / beyaz dengesi / vinyet -> "ton"
-        yüksek bant (>= 0,02):           moiré deseni, doku, hizalama    -> "moiré"
-    Sonuç: her bantta giderilen hata enerjisinin yüzdesi.
-  * Kenar metrikleri (parlaklık): GMSD, gradyan enerji oranı (GER), kenar F1.
+  * PSNR: per image, on the 8-bit output (same as the saved PNG); ΔPSNR = output - input
+  * SSIM: scikit-image, colour, data_range=1
+  * Band metric: the error (output - target) is converted to YCbCr and its spectrum is split at 0.02 cycles/pixel.
+        low band  (< 0.02, DC included): exposure / white balance / vignetting -> "tone"
+        high band (>= 0.02):             moire pattern, texture, alignment      -> "moire"
+    Result: the percentage of error energy removed in each band.
+  * Edge metrics (luminance): GMSD, gradient energy ratio (GER), edge F1.
 
     from src.evaluation import test_model, score_classical
-    test_model("checkpoints/hybrid_e4.pt", "<TIP2018 shard klasörü>", "results/hybrid_e4")
+    test_model("checkpoints/hybrid_e4.pt", "<TIP2018 shard folder>", "results/hybrid_e4")
 """
 from __future__ import annotations
 
@@ -26,15 +26,15 @@ from scipy.ndimage import binary_dilation, convolve
 from .data import EvalSet, ShardStore, test_items
 from .hybrid.model import HybridFourierCNN
 
-LOW_CUTOFF = 0.02                       # devir/piksel: ton | moiré sınırı
-_YCC = np.array([[0.299, 0.587, 0.114],  # BT.601 RGB -> YCbCr (ofsetsiz)
+LOW_CUTOFF = 0.02                       # cycles/pixel: tone | moire boundary
+_YCC = np.array([[0.299, 0.587, 0.114],  # BT.601 RGB -> YCbCr (no offset)
                  [-0.168736, -0.331264, 0.5],
                  [0.5, -0.418688, -0.081312]])
 
 
-# ----------------------------------------------------------------------------- tek görüntü
+# ----------------------------------------------------------------------------- single image
 def psnr(a, b):
-    """uint8 görüntüler -> dB."""
+    """uint8 images -> dB."""
     mse = float((((a.astype(np.float64) - b.astype(np.float64)) / 255.0) ** 2).mean())
     return -10 * np.log10(max(mse, 1e-12))
 
@@ -47,7 +47,7 @@ def ssim(a, b):
 
 @torch.inference_mode()
 def predict(model, x, tta=False):
-    """x: [B,3,H,W] in [0,1] -> çıktı. tta=True: 4 çevirmenin (yok, yatay, dikey, ikisi) ortalaması."""
+    """x: [B,3,H,W] in [0,1] -> output. tta=True: mean over 4 flips (none, horizontal, vertical, both)."""
     model.eval()
     use_bf16 = x.device.type == "cuda"
 
@@ -64,9 +64,9 @@ def predict(model, x, tta=False):
     return torch.stack(outs).mean(0)
 
 
-# ----------------------------------------------------------------------------- bant metriği
+# ----------------------------------------------------------------------------- band metric
 class BandMeter:
-    """Hata enerjisini (giriş ve çıkış için) ton / moiré bantlarında, Y ve CbCr ayrı biriktirir."""
+    """Accumulates the error energy (of input and output) in the tone / moire bands, Y and CbCr separately."""
 
     def __init__(self, size=256, lo=LOW_CUTOFF, device="cpu"):
         f = torch.fft.fftfreq(size, device=device)
@@ -78,10 +78,10 @@ class BandMeter:
 
     def _split(self, err):
         P = torch.fft.fft2(torch.einsum("ij,bjhw->bihw", self.M, err)).abs() ** 2   # B,3,H,W
-        return (P * self.low).sum((-2, -1)), (P * (1 - self.low)).sum((-2, -1))      # B,3 ve B,3
+        return (P * self.low).sum((-2, -1)), (P * (1 - self.low)).sum((-2, -1))      # B,3 and B,3
 
     def add(self, x, out, y):
-        """x, out, y: [B,3,H,W] in [0,1] (out 8 bite yuvarlanmış)."""
+        """x, out, y: [B,3,H,W] in [0,1] (out rounded to 8 bits)."""
         e = {}
         for tag, img in (("in", x), ("out", out)):
             pl, ph = self._split(img - y)
@@ -112,10 +112,10 @@ class BandMeter:
 
 
 def summarize(rows):
-    """Görüntü satırlarından özet: ortalama PSNR, ΔPSNR, kötüleşen görüntü oranı, temize yakın girdiler."""
+    """Summary of the per-image rows: mean PSNR, ΔPSNR, share of images made worse, near-clean inputs."""
     d = np.array([r["dpsnr"] for r in rows])
     pin = np.array([r["psnr_in"] for r in rows])
-    hi = pin >= 25                     # neredeyse temiz girdiler: model bunları bozmamalı
+    hi = pin >= 25                     # near-clean inputs: the model must not damage them
     s = {"n": len(rows), "PSNR_in": float(pin.mean()),
          "PSNR": float(np.mean([r["psnr_out"] for r in rows])), "dPSNR": float(d.mean()),
          "dPSNR_median": float(np.median(d)), "regress_frac": float((d < -0.1).mean()),
@@ -134,14 +134,14 @@ def _write_csv(path, rows):
         w.writerows(rows)
 
 
-# ----------------------------------------------------------------------------- CNN / hibrit
+# ----------------------------------------------------------------------------- CNN / hybrid
 @torch.inference_mode()
 def evaluate(model, root, items, device, batch=64, tta=False, with_ssim=False, band=None,
              csv_path=None, workers=4):
-    """Modeli bir çift listesi üzerinde ölçer. band: BandMeter verilirse bant hatası da biriktirilir."""
+    """Scores the model on a list of pairs. band: if a BandMeter is given, the band error is accumulated too."""
     model.eval()
     dl = torch.utils.data.DataLoader(EvalSet(root, items), batch_size=batch, num_workers=workers)
-    q = lambda a: (a * 255).round() / 255          # 8 bitlik çıktı
+    q = lambda a: (a * 255).round() / 255          # 8-bit output
     rows = []
     for x, y, idx in dl:
         x, y = x.to(device), y.to(device)
@@ -165,7 +165,7 @@ def evaluate(model, root, items, device, batch=64, tta=False, with_ssim=False, b
 
 @torch.inference_mode()
 def fourier_stats(model, root, items, device, n=64):
-    """Hibrit model: öğrenilen maskenin ortalaması, en küçük değeri ve kaldırdığı (DC dışı) enerji payı."""
+    """Hybrid model: mean and minimum of the learned mask and the share of (non-DC) energy it removes."""
     if not isinstance(model, HybridFourierCNN):
         return {}
     from .hybrid.custom_fft import fft2d
@@ -182,8 +182,8 @@ def fourier_stats(model, root, items, device, n=64):
 
 
 def test_model(ckpt, root, out_dir, tta=True, workers=4, limit=0):
-    """Resmî TIP2018 test seti (11.851 çift): PSNR/SSIM (düz ve TTA), bant metriği, hibritse
-    Fourier ablasyonu (aynı model, filtre açık / devre dışı). Sonuçlar out_dir'e JSON/CSV olarak yazılır."""
+    """Official TIP2018 test set (11,851 pairs): PSNR/SSIM (plain and TTA), band metric and, for the hybrid,
+    the Fourier ablation (same model, filter on / bypassed). Results are written to out_dir as JSON/CSV."""
     from .inference import load_model
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model, step = load_model(ckpt, device)
@@ -212,7 +212,7 @@ def test_model(ckpt, root, out_dir, tta=True, workers=4, limit=0):
 
 
 def fourier_ablation(model, root, items, device, out=None, workers=4):
-    """Eğitilmiş hibrit modelde filtre açık / devre dışı: aradaki fark maskenin PSNR katkısıdır."""
+    """Trained hybrid model with the filter on / bypassed: the difference is the PSNR contribution of the mask."""
     res = {}
     for bypass in (False, True):
         model.fourier_bypass = bypass
@@ -230,23 +230,28 @@ def fourier_ablation(model, root, items, device, out=None, workers=4):
     return res
 
 
-# ----------------------------------------------------------------------------- klasik (MATLAB çıktıları)
-def export_test_pngs(root, png_dir):
-    """Test girdilerini <ad>.png olarak yazar; MATLAB'daki run_msf_crmd_tip2018 bunları okur."""
+# ----------------------------------------------------------------------------- classical (MATLAB outputs)
+def export_test_pngs(root, png_dir, stride=1):
+    """Writes the test inputs as <name>.png; run_msf_crmd_tip2018 in MATLAB reads them."""
+    if stride < 1:
+        raise ValueError("stride must be positive")
     root, png_dir = Path(root), Path(png_dir)
     png_dir.mkdir(parents=True, exist_ok=True)
     store, n = ShardStore(root), 0
-    for shard, row, name in test_items(root):
+    items = test_items(root)
+    if stride > 1:
+        items = sorted(items, key=lambda item: item[2])[::stride]
+    for shard, row, name in items:
         p = png_dir / f"{name}.png"
         if not p.exists():
             Image.fromarray(np.asarray(store.get(shard, row)[0])).save(p)
             n += 1
-    print(f"{n} PNG yazıldı: {png_dir}", flush=True)
+    print(f"{n} PNGs written: {png_dir}", flush=True)
 
 
 def score_classical(root, results_root, mode, subset=None):
-    """MATLAB çıktılarını (<results_root>/<mode>/<ad>.png) CNN'lerle aynı metriklerle puanlar.
-    subset: yalnız bu klasördeki adlar puanlanır (raporda test setinin her 10. görüntüsü)."""
+    """Scores the MATLAB outputs (<results_root>/<mode>/<name>.png) with the same metrics as the CNNs.
+    subset: only the names in this folder are scored (in the report: every 10th test image)."""
     root, res_root = Path(root), Path(results_root)
     store = ShardStore(root)
     only = {f[:-4] for f in os.listdir(subset)} if subset else None
@@ -265,7 +270,7 @@ def score_classical(root, results_root, mode, subset=None):
         tt = lambda a: torch.from_numpy(a.astype(np.float32) / 255).permute(2, 0, 1)[None]
         band.add(tt(s), tt(o), tt(t))
     if not rows:
-        raise RuntimeError(f"çıktı bulunamadı: {res_root / mode}")
+        raise RuntimeError(f"no outputs found: {res_root / mode}")
     summ = {"mode": mode, "missing": missing, **summarize(rows), "band": band.summary()}
     tag = f"_{Path(subset).name}" if subset else ""
     _write_csv(res_root / f"{mode}{tag}_metrics.csv", rows)
@@ -274,7 +279,7 @@ def score_classical(root, results_root, mode, subset=None):
     return summ
 
 
-# ----------------------------------------------------------------------------- kenar metrikleri
+# ----------------------------------------------------------------------------- edge metrics
 PREWITT_X = np.array([[1, 0, -1], [1, 0, -1], [1, 0, -1]], np.float64) / 3
 SOBEL_X = np.array([[1, 0, -1], [2, 0, -2], [1, 0, -1]], np.float64)
 
@@ -285,7 +290,7 @@ def luma(a):
 
 
 def gmsd(out, ref, c=170.0):
-    """GMSD (Xue vd. 2014): 0..255 görüntü, 2x ortalama ile küçültme, Prewitt gradyanı."""
+    """GMSD (Xue et al. 2014): 0..255 image, 2x mean downsampling, Prewitt gradient."""
     def prep(y):
         y = convolve(y, np.ones((2, 2)) / 4, mode="nearest")[::2, ::2]
         gx, gy = convolve(y, PREWITT_X, mode="nearest"), convolve(y, PREWITT_X.T, mode="nearest")
@@ -295,7 +300,7 @@ def gmsd(out, ref, c=170.0):
 
 
 def edge_scores(out, ref):
-    """GMSD (düşük iyi), GER = gradyan enerjisi oranı (1 ideal), kenar F1 (Sobel, en güçlü %10, 1 px tolerans)."""
+    """GMSD (lower is better), GER = gradient energy ratio (1 is ideal), edge F1 (Sobel, strongest 10%, 1 px tolerance)."""
     sob = lambda y: np.hypot(convolve(y, SOBEL_X, mode="nearest"), convolve(y, SOBEL_X.T, mode="nearest"))
     so, sr = sob(luma(out)), sob(luma(ref))
     ger = float((so ** 2).sum() / max((sr ** 2).sum(), 1e-12))
